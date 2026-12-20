@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+### Fixed
+- Fixed instant crash on startup caused by calling `DownloadManager::open` (which spawns Tokio background tasks) outside Tauri's async runtime context.
+- Added lightweight panic logger writing to `%APPDATA%\com.downloadman.app\crash.log` for release builds.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

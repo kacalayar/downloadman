@@ -13,6 +13,17 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Write panic details to AppData so release builds (windows_subsystem = "windows")
+    // leave a clear diagnostic file if an unexpected crash ever occurs.
+    std::panic::set_hook(Box::new(|info| {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let dir = std::path::PathBuf::from(appdata).join("com.downloadman.app");
+            let _ = std::fs::create_dir_all(&dir);
+            let msg = format!("[panic] {info}\n");
+            let _ = std::fs::write(dir.join("crash.log"), msg);
+        }
+    }));
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -41,8 +52,12 @@ pub fn run() {
             let db_path = data_dir.join("downloadman.db");
             let base_downloads = system_downloads_dir();
 
-            let manager = DownloadManager::open(&db_path, &base_downloads)
-                .map_err(Box::<dyn std::error::Error>::from)?;
+            // Run DownloadManager::open inside Tauri's Tokio runtime so background
+            // tokio::spawn loops (snapshot emitter, SQLite checkpoint, scheduler) attach cleanly.
+            let manager = tauri::async_runtime::block_on(async move {
+                DownloadManager::open(&db_path, &base_downloads)
+            })
+            .map_err(Box::<dyn std::error::Error>::from)?;
             let state = AppState::new(manager.clone());
             app.manage(state.clone());
 
