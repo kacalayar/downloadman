@@ -42,7 +42,7 @@ pub fn run() {
             let base_downloads = system_downloads_dir();
 
             let manager = DownloadManager::open(&db_path, &base_downloads)
-                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+                .map_err(Box::<dyn std::error::Error>::from)?;
             let state = AppState::new(manager.clone());
             app.manage(state.clone());
 
