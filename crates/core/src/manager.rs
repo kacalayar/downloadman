@@ -300,7 +300,7 @@ impl DownloadManager {
 
         let manager = self.clone();
         let download_id = id.to_string();
-        let sink: Arc<dyn LiveProgressSink> = Arc::clone(&live_state);
+        let sink = Arc::clone(&live_state) as Arc<dyn LiveProgressSink>;
         let ctx = ActiveTaskContext {
             record: rec.clone(),
             initial_segments: segments,
