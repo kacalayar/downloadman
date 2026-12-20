@@ -1,0 +1,51 @@
+# Rust / Cargo
+target/
+Cargo.lock.bak
+**/*.rs.bk
+
+# Node / pnpm
+node_modules/
+dist/
+dist-ssr/
+*.local
+.pnpm-store/
+
+# Tauri generated artifacts
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/downloadman-host.exe
+src-tauri/binaries/
+
+# Browser extension build output
+extension/dist/
+extension/node_modules/
+extension/*.zip
+extension/*.xpi
+
+# IDE & Editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs & temp downloads
+*.log
+*.part
+*.db
+*.db-shm
+*.db-wal
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem

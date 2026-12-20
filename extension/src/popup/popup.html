@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DownloadMan</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="header">
+      <strong>DownloadMan</strong>
+      <span id="status-badge" class="badge checking">Checking...</span>
+    </div>
+
+    <label class="toggle-row">
+      <span>Intercept browser downloads</span>
+      <input id="enabled-toggle" type="checkbox" />
+    </label>
+
+    <div class="field">
+      <label for="excluded-hosts">Excluded domains (one per line)</label>
+      <textarea id="excluded-hosts" rows="4" placeholder="example.com"></textarea>
+    </div>
+
+    <button id="save-btn" type="button">Save</button>
+    <div id="saved-note" class="note"></div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

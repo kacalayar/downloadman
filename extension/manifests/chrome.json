@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "DownloadMan Integration",
+  "version": "0.1.0",
+  "description": "Captures downloads in Chrome, Edge, and Brave and forwards them to the DownloadMan desktop app.",
+  "permissions": [
+    "downloads",
+    "cookies",
+    "nativeMessaging",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "DownloadMan",
+    "default_popup": "popup/popup.html"
+  }
+}

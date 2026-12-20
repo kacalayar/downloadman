@@ -1,0 +1,104 @@
+mod clipboard;
+mod commands;
+mod events;
+mod ipc_server;
+mod state;
+mod tray;
+mod windows_ui;
+
+use downloadman_core::{system_downloads_dir, DownloadManager};
+use state::AppState;
+use tauri::{Manager, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "downloadman=info,downloadman_core=info".into()),
+        )
+        .init();
+
+    let start_minimized = std::env::args().any(|arg| arg == "--minimized");
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let _ = windows_ui::show_main_window(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(move |app| {
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| system_downloads_dir().join(".downloadman"));
+            let db_path = data_dir.join("downloadman.db");
+            let base_downloads = system_downloads_dir();
+
+            let manager = DownloadManager::open(&db_path, &base_downloads)
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            let state = AppState::new(manager.clone());
+            app.manage(state.clone());
+
+            tray::setup_tray(app.handle())?;
+            events::spawn_event_bridge(app.handle().clone(), manager);
+            ipc_server::start_ipc_server(app.handle().clone(), state.clone());
+            clipboard::start_clipboard_monitor(app.handle().clone(), state);
+
+            if start_minimized {
+                if let Some(main_win) = app.get_webview_window("main") {
+                    let _ = main_win.hide();
+                }
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    let minimize = window
+                        .app_handle()
+                        .try_state::<AppState>()
+                        .and_then(|s| s.manager.get_settings().ok())
+                        .map(|s| s.minimize_to_tray_on_close)
+                        .unwrap_or(true);
+                    if minimize {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::probe_url,
+            commands::create_download,
+            commands::start_download,
+            commands::pause_download,
+            commands::pause_all,
+            commands::delete_download,
+            commands::refresh_download_url,
+            commands::list_downloads,
+            commands::get_download_detail,
+            commands::list_queues,
+            commands::upsert_queue,
+            commands::list_categories,
+            commands::set_global_speed_limit,
+            commands::set_download_speed_limit,
+            commands::get_settings,
+            commands::update_settings,
+            commands::get_pending_capture,
+            commands::discard_pending_capture,
+            commands::open_new_download_window,
+            commands::open_progress_window,
+            commands::open_file,
+            commands::reveal_in_explorer,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running DownloadMan");
+}

@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "DownloadMan Integration",
+  "version": "0.1.0",
+  "description": "Captures downloads in Firefox and forwards them to the DownloadMan desktop app.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "downloadman@local.dev",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "cookies",
+    "nativeMessaging",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "DownloadMan",
+    "default_popup": "popup/popup.html"
+  }
+}
