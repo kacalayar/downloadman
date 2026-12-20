@@ -211,7 +211,7 @@ fn req_for(url: String, save_dir: &Path, conns: u32) -> DownloadRequest {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_dynamic_splitting_integrity() {
     let tmp = TempDir::new().expect("tempdir");
     let data = Arc::new(deterministic_payload(4 * 1024 * 1024));
@@ -242,7 +242,7 @@ async fn test_dynamic_splitting_integrity() {
     server.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_pause_resume_persistence() {
     let tmp = TempDir::new().expect("tempdir");
     let data = Arc::new(deterministic_payload(4 * 1024 * 1024));
@@ -286,7 +286,7 @@ async fn test_pause_resume_persistence() {
     server.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_no_range_unknown_length_fallback() {
     let tmp = TempDir::new().expect("tempdir");
     let data = Arc::new(deterministic_payload(512 * 1024));
@@ -318,7 +318,7 @@ async fn test_no_range_unknown_length_fallback() {
     server.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_redirect_and_rfc5987_filename() {
     let tmp = TempDir::new().expect("tempdir");
     let data = Arc::new(deterministic_payload(128 * 1024));

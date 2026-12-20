@@ -20,6 +20,7 @@ jobs:
   rust-checks:
     name: Rust Format, Clippy & Tests
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,18 +65,46 @@ jobs:
             exit $code
           }
 
-      - name: Run unit & integration tests
+      - name: Build test binaries
         shell: pwsh
         run: |
-          $out = cargo test --workspace --color=never 2>&1
+          $out = cargo test --workspace --no-run --color=never 2>&1
           $code = $LASTEXITCODE
-          $lines = $out | ForEach-Object { ("$_" -replace '\x1b\[[0-9;]*m', '').Trim() } | Where-Object { $_ }
-          $lines | ForEach-Object { Write-Output $_ }
+          $out | ForEach-Object { Write-Output $_ }
           if ($code -ne 0) {
-            $errs = $lines | Where-Object { $_ -match 'FAILED|panicked|error(\[E\d+\])?:' } | Select-Object -First 20
-            if (-not $errs) { $errs = $lines | Select-Object -Last 20 }
-            foreach ($e in $errs) { Write-Output "::error title=cargo-test::$e" }
+            $errs = $out | ForEach-Object { ("$_" -replace '\x1b\[[0-9;]*m', '').Trim() } | Where-Object { $_ -match 'error(\[E\d+\])?:' } | Select-Object -First 20
+            foreach ($e in $errs) { Write-Output "::error title=test-build::$e" }
             exit $code
+          }
+
+      - name: Run unit & integration tests (with 90s watchdog)
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "cargo-test.log"
+          $errLog = Join-Path $env:RUNNER_TEMP "cargo-test.err.log"
+          $proc = Start-Process -FilePath "cargo" `
+            -ArgumentList "test","--workspace","--color=never","--","--test-threads=1","--nocapture" `
+            -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
+          $finished = $proc.WaitForExit(90000)
+          if (-not $finished) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Get-Process | Where-Object { $_.Path -like "*\target\debug\deps\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+            $tail = @()
+            if (Test-Path $log) { $tail += (Get-Content $log -Tail 25) }
+            if (Test-Path $errLog) { $tail += (Get-Content $errLog -Tail 15) }
+            Write-Output ($tail -join "`n")
+            $joined = ($tail | Select-Object -Last 10) -join " | "
+            Write-Output "::error title=test-hang::cargo test exceeded 90s watchdog: $joined"
+            exit 124
+          }
+          $out = @()
+          if (Test-Path $log) { $out += Get-Content $log }
+          if (Test-Path $errLog) { $out += Get-Content $errLog }
+          $out | ForEach-Object { Write-Output $_ }
+          if ($proc.ExitCode -ne 0) {
+            $errs = $out | Where-Object { $_ -match 'FAILED|panicked|error(\[E\d+\])?:' } | Select-Object -First 20
+            foreach ($e in $errs) { Write-Output "::error title=cargo-test::$e" }
+            exit $proc.ExitCode
           }
 
   frontend-and-extension:
