@@ -7,6 +7,7 @@ use crate::models::{
     AppSettings, CategoryRule, DownloadQueue, DownloadRecord, DownloadRequest, DownloadSegment,
     DownloadSnapshot, DownloadStatus, ManagerEvent, ProbeResult,
 };
+use crate::protocol::hls::HlsProtocolHandler;
 use crate::protocol::http::HttpProtocolHandler;
 use crate::protocol::{ActiveTaskContext, LiveProgressSink, ProtocolHandler};
 use crate::queue::is_queue_schedule_active;
@@ -132,8 +133,10 @@ impl DownloadManager {
         repo.recover_interrupted_downloads()?;
         let settings = repo.load_settings()?;
 
+        // Register HLS before generic HTTP so `.m3u8` URLs route to the stream handler.
+        let hls_handler = Arc::new(HlsProtocolHandler::new()?);
         let http_handler = Arc::new(HttpProtocolHandler::new()?);
-        let handlers: Vec<Arc<dyn ProtocolHandler>> = vec![http_handler];
+        let handlers: Vec<Arc<dyn ProtocolHandler>> = vec![hls_handler, http_handler];
         let (events, _) = broadcast::channel(256);
 
         let manager = Self {

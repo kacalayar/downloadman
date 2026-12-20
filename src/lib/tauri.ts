@@ -3,11 +3,13 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppSettings,
   CategoryRule,
+  ChecksumResult,
   DownloadQueue,
   DownloadRequest,
   DownloadSnapshot,
   PendingCapture,
   ProbeResult,
+  UpdateInfo,
 } from "./types";
 
 export const api = {
@@ -69,8 +71,39 @@ export const api = {
   openFile: (id: string) => invoke<void>("open_file", { id }),
   revealInExplorer: (id: string) => invoke<void>("reveal_in_explorer", { id }),
 
+  expandBatchPattern: (pattern: string) =>
+    invoke<string[]>("expand_batch_pattern", { pattern }),
+  createBatchDownloads: (payload: {
+    urls: string[];
+    saveDir?: string | null;
+    queueId?: string | null;
+    maxConnections?: number | null;
+  }) => invoke<number>("create_batch_downloads", payload),
+
+  verifyChecksum: (id: string, algorithm: "sha256" | "md5", expected?: string | null) =>
+    invoke<ChecksumResult>("verify_checksum", {
+      id,
+      algorithm,
+      expected: expected ?? null,
+    }),
+
+  checkForUpdates: () => invoke<UpdateInfo>("check_for_updates"),
+  installUpdate: (
+    installerUrl: string,
+    installerName: string,
+    expectedSha256: string | null,
+  ) =>
+    invoke<void>("install_update", {
+      installerUrl,
+      installerName,
+      expectedSha256,
+    }),
+  cancelPowerAction: () => invoke<void>("cancel_power_action"),
+
   onSnapshots: (cb: (items: DownloadSnapshot[]) => void): Promise<UnlistenFn> =>
     listen<DownloadSnapshot[]>("downloads:snapshot", (e) => cb(e.payload)),
   onRemoved: (cb: (id: string) => void): Promise<UnlistenFn> =>
     listen<{ id: string }>("downloads:removed", (e) => cb(e.payload.id)),
+  onPowerScheduled: (cb: (action: string) => void): Promise<UnlistenFn> =>
+    listen<{ action: string }>("power:scheduled", (e) => cb(e.payload.action)),
 };

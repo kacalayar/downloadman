@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+### Added
+- **SHA-256 Verified Auto-Updater** via GitHub Releases (`check_for_updates` & `install_update`) with startup check toggle and in-app *Update Now* banner (no code-signing secret required).
+- **HLS (`.m3u8`) Video Stream Downloader** (`HlsProtocolHandler`) with master/media playlist parser, highest-bandwidth variant auto-selection, concurrent segment download, and ordered `.ts` output.
+- **Batch URL Pattern Importer** (`https://example.com/file[001-010].zip`, optional step `[:step]`, max 500 URLs) with live preview modal.
+- **Streaming Checksum Verifier** (`SHA-256` & `MD5`) directly in the completed download detail panel.
+- **Auto-Shutdown / Sleep on Queue Completion** option in Settings with cancelable 60-second shutdown banner (`shutdown /a`).
+
+### Fixed
+- Fixed `SpeedLimiter` token-bucket livelock under Windows timer jitter by reserving tokens cleanly (allowing brief negative balance).
+- Fixed panic in `Coordinator` when `If-Range` ETag mismatch calls `reset_single_stream()` while another worker finishes its stale segment index.
+
 ## [0.1.2] - 2026-12-20
 
 ### Fixed

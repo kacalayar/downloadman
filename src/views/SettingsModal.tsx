@@ -20,6 +20,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           minimize_to_tray_on_close: true,
           start_with_windows: false,
           theme: "system",
+          check_updates_on_startup: true,
+          after_queue_action: "none",
           base_download_dir: "",
           clipboard_extensions: [],
         },
@@ -135,6 +137,29 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               checked={draft.start_with_windows}
               onChange={(v) => setDraft({ ...draft, start_with_windows: v })}
             />
+            <Toggle
+              label="Check for updates on startup"
+              checked={draft.check_updates_on_startup}
+              onChange={(v) => setDraft({ ...draft, check_updates_on_startup: v })}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-fg-muted">When queue finishes</label>
+            <select
+              value={draft.after_queue_action}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  after_queue_action: e.target.value as AppSettings["after_queue_action"],
+                })
+              }
+              className="w-full rounded border border-border bg-surface px-2 py-1 text-xs"
+            >
+              <option value="none">Do nothing</option>
+              <option value="sleep">Sleep PC</option>
+              <option value="shutdown">Shutdown PC (60s delay)</option>
+            </select>
           </div>
         </div>
 

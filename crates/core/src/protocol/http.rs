@@ -186,7 +186,9 @@ impl Coordinator {
     /// Returns `(write_offset, bytes_to_take, reached_end)`.
     fn claim_bytes(&self, pos: usize, chunk_len: usize) -> (u64, usize, bool) {
         let mut guard = self.segments.lock().expect("coordinator mutex poisoned");
-        let seg = &mut guard[pos];
+        let Some(seg) = guard.get_mut(pos) else {
+            return (0, 0, true);
+        };
         let write_offset = seg.claimed_offset;
 
         match seg.end_offset {
@@ -208,7 +210,9 @@ impl Coordinator {
 
     fn advance_flushed(&self, pos: usize, new_flushed_offset: u64) {
         let mut guard = self.segments.lock().expect("coordinator mutex poisoned");
-        let seg = &mut guard[pos];
+        let Some(seg) = guard.get_mut(pos) else {
+            return;
+        };
         if new_flushed_offset > seg.flushed_offset {
             seg.flushed_offset = new_flushed_offset;
         }
@@ -216,7 +220,9 @@ impl Coordinator {
 
     fn finish_segment(&self, pos: usize, state: SegmentState) {
         let mut guard = self.segments.lock().expect("coordinator mutex poisoned");
-        let seg = &mut guard[pos];
+        let Some(seg) = guard.get_mut(pos) else {
+            return;
+        };
         if state == SegmentState::Completed {
             if let Some(end) = seg.end_offset {
                 seg.flushed_offset = end + 1;
@@ -472,6 +478,9 @@ impl ProtocolHandler for HttpProtocolHandler {
                             live_state.on_segments(segs, dl);
                             return Err(CoreError::Cancelled);
                         }
+                        Err(CoreError::ResourceChanged) => {
+                            return Err(CoreError::ResourceChanged);
+                        }
                         Err(err) => {
                             coordinator.finish_segment(pos, SegmentState::Failed);
                             let (segs, dl) = coordinator.snapshot();
@@ -551,7 +560,10 @@ async fn download_segment_with_retry(
 
         let current_end = {
             let guard = coordinator.segments.lock().expect("coordinator mutex poisoned");
-            guard[pos].end_offset
+            let Some(seg) = guard.get(pos) else {
+                return Err(CoreError::ResourceChanged);
+            };
+            seg.end_offset
         };
 
         if let Some(end) = current_end {

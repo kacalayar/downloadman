@@ -1,7 +1,9 @@
 use crate::state::{AppState, PendingCapture};
+use crate::updater::{self, UpdateInfo};
 use crate::windows_ui;
 use downloadman_core::{
-    AppSettings, CategoryRule, DownloadQueue, DownloadRequest, DownloadSnapshot, ProbeResult,
+    compute_file_checksum, expand_url_pattern, AppSettings, CategoryRule, ChecksumResult,
+    DownloadQueue, DownloadRequest, DownloadSnapshot, ProbeResult,
 };
 use std::collections::BTreeMap;
 use tauri::{AppHandle, State};
@@ -228,4 +230,100 @@ pub async fn reveal_in_explorer(
     app.opener()
         .reveal_item_in_dir(path)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn expand_batch_pattern(pattern: String) -> Result<Vec<String>, String> {
+    expand_url_pattern(&pattern).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn create_batch_downloads(
+    state: State<'_, AppState>,
+    urls: Vec<String>,
+    save_dir: Option<String>,
+    queue_id: Option<String>,
+    max_connections: Option<u32>,
+) -> Result<usize, String> {
+    let mut added = 0usize;
+    for url in urls {
+        let trimmed = url.trim().to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let req = DownloadRequest {
+            url: trimmed,
+            filename: None,
+            save_dir: save_dir.clone(),
+            queue_id: queue_id.clone(),
+            referrer: None,
+            user_agent: None,
+            cookies: None,
+            mime_type: None,
+            content_length: None,
+            headers: BTreeMap::new(),
+            max_connections,
+            speed_limit_bps: None,
+        };
+        if state.manager.add_download(req, false).await.is_ok() {
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
+#[tauri::command]
+pub async fn verify_checksum(
+    state: State<'_, AppState>,
+    id: String,
+    algorithm: String,
+    expected: Option<String>,
+) -> Result<ChecksumResult, String> {
+    let rec = state
+        .manager
+        .repo()
+        .get_download(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Download not found".to_string())?;
+    let path = std::path::PathBuf::from(&rec.save_dir).join(&rec.filename);
+    tokio::task::spawn_blocking(move || {
+        compute_file_checksum(&path, &algorithm, expected.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateInfo, String> {
+    updater::check_for_updates().await
+}
+
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    installer_url: String,
+    installer_name: String,
+    expected_sha256: Option<String>,
+) -> Result<(), String> {
+    updater::download_and_launch_installer(installer_url, installer_name, expected_sha256).await?;
+    let mgr = state.manager.clone();
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        mgr.shutdown().await;
+        handle.exit(0);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_power_action() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("shutdown")
+            .args(["/a"])
+            .spawn();
+    }
+    Ok(())
 }

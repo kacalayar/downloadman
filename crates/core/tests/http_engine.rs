@@ -80,6 +80,42 @@ async fn start_mock_server(cfg: Arc<MockServerConfig>) -> (String, tokio::task::
                     }
                 }
 
+                // HLS master/media/segment endpoints for stream integration test.
+                if path == "/hls/master.m3u8" {
+                    let body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nmedia.m3u8\n";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                    return;
+                }
+                if path == "/hls/media.m3u8" {
+                    let body = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg0.ts\n#EXTINF:2.0,\nseg1.ts\n#EXT-X-ENDLIST\n";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                    return;
+                }
+                if path == "/hls/seg0.ts" || path == "/hls/seg1.ts" {
+                    let mid = cfg.data.len() / 2;
+                    let slice = if path.ends_with("seg0.ts") {
+                        &cfg.data[..mid]
+                    } else {
+                        &cfg.data[mid..]
+                    };
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        slice.len()
+                    );
+                    if socket.write_all(head.as_bytes()).await.is_ok() {
+                        let _ = socket.write_all(slice).await;
+                    }
+                    return;
+                }
+
                 // Simulate servers that reject HEAD with 405 Method Not Allowed.
                 if method == "HEAD" && cfg.reject_head_405 {
                     let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -576,4 +612,37 @@ async fn test_settings_and_queue_persistence() {
     assert!(q2[0].schedule_enabled);
     assert_eq!(q2[0].start_time_hhmm.as_deref(), Some("02:00"));
     mgr2.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_hls_master_playlist_download_integrity() {
+    let tmp = TempDir::new().expect("tempdir");
+    let data = Arc::new(deterministic_payload(64 * 1024));
+    let expected_hash = sha256_hex(&data);
+
+    let cfg = Arc::new(MockServerConfig {
+        data,
+        supports_range: false,
+        include_content_length: true,
+        reject_head_405: false,
+        etag: Arc::new(std::sync::Mutex::new("\"hls\"".to_string())),
+        swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
+        content_disposition: None,
+        chunk_delay_ms: 0,
+    });
+    let (base_url, server) = start_mock_server(cfg).await;
+
+    let mgr = DownloadManager::open(&tmp.path().join("hls.sqlite"), tmp.path()).expect("open mgr");
+    let snap = mgr
+        .add_download(req_for(format!("{base_url}/hls/master.m3u8"), tmp.path(), 2), true)
+        .await
+        .expect("add hls");
+    assert!(snap.filename.ends_with(".ts"), "expected .ts filename, got {}", snap.filename);
+
+    let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read hls output");
+    assert_eq!(sha256_hex(&saved), expected_hash);
+
+    mgr.shutdown().await;
+    server.abort();
 }

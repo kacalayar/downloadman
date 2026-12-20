@@ -96,8 +96,28 @@ export interface AppSettings {
   minimize_to_tray_on_close: boolean;
   start_with_windows: boolean;
   theme: "system" | "light" | "dark";
+  check_updates_on_startup: boolean;
+  after_queue_action: "none" | "sleep" | "shutdown";
   base_download_dir: string;
   clipboard_extensions: string[];
+}
+
+export interface UpdateInfo {
+  update_available: boolean;
+  current_version: string;
+  latest_version: string;
+  release_url: string;
+  release_notes: string;
+  installer_name: string | null;
+  installer_url: string | null;
+  expected_sha256: string | null;
+}
+
+export interface ChecksumResult {
+  algorithm: string;
+  actual: string;
+  expected: string | null;
+  matched: boolean | null;
 }
 
 export interface PendingCapture {

@@ -7,7 +7,7 @@
 
 A fast, modern, open-source **Windows download manager inspired by IDM (Internet Download Manager)**, built with a **Rust** async download engine and **Tauri v2 + React/TypeScript**.
 
-> **Status:** Early development (`v0.1.0`). Please report issues via [GitHub Issues](https://github.com/kacalayar/downloadman/issues).
+> **Status:** Active development (`v0.2.0`). Please report issues via [GitHub Issues](https://github.com/kacalayar/downloadman/issues).
 
 ---
 
@@ -90,9 +90,9 @@ pnpm tauri build
 ## Roadmap
 
 - [x] **v0.1 (MVP Core)** — Multi-segment HTTP/HTTPS engine, single `.part` sparse file writer, SQLite resume, queues & scheduler, speed limiter, clipboard monitor, tray, Chrome & Firefox MV3 bridge, NSIS installer, GitHub CI/CD.
-- [ ] **v0.2** — HLS (`.m3u8`) & DASH (`.mpd`) video stream downloader with optional `ffmpeg` muxing.
-- [ ] **v0.3** — SHA-256 / MD5 checksum verifier, batch URL pattern importer (`file[001-100].zip`), and auto-shutdown/sleep on queue completion.
-- [ ] **v0.4** — Signed Windows binaries, auto-updater, and store-published browser extensions.
+- [x] **v0.2** — HLS (`.m3u8`) video stream downloader (master/media playlists), SHA-256/MD5 checksum verifier, batch URL pattern importer (`file[001-100].zip`), auto-shutdown/sleep on queue completion, and **SHA-256-verified GitHub Releases auto-updater**.
+- [ ] **v0.3** — Optional `ffmpeg` remuxing (`.ts` → `.mp4`), DASH (`.mpd`) support, and richer browser video detection.
+- [ ] **v0.4** — Signed Windows binaries (Authenticode) and store-published browser extensions.
 
 ## Contributing
 

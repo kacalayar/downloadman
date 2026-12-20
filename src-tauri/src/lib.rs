@@ -4,6 +4,7 @@ mod events;
 mod ipc_server;
 mod state;
 mod tray;
+mod updater;
 mod windows_ui;
 
 use downloadman_core::{system_downloads_dir, DownloadManager};
@@ -113,6 +114,12 @@ pub fn run() {
             commands::open_progress_window,
             commands::open_file,
             commands::reveal_in_explorer,
+            commands::expand_batch_pattern,
+            commands::create_batch_downloads,
+            commands::verify_checksum,
+            commands::check_for_updates,
+            commands::install_update,
+            commands::cancel_power_action,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadMan");

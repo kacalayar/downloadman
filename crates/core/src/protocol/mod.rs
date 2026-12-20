@@ -1,3 +1,4 @@
+pub mod hls;
 pub mod http;
 
 use crate::error::CoreError;

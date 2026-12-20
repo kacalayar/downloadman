@@ -204,8 +204,20 @@ pub struct AppSettings {
     pub minimize_to_tray_on_close: bool,
     pub start_with_windows: bool,
     pub theme: String, // "system" | "light" | "dark"
+    #[serde(default = "default_true")]
+    pub check_updates_on_startup: bool,
+    #[serde(default = "default_none_action")]
+    pub after_queue_action: String, // "none" | "sleep" | "shutdown"
     pub base_download_dir: String,
     pub clipboard_extensions: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_none_action() -> String {
+    "none".to_string()
 }
 
 impl Default for AppSettings {
@@ -221,6 +233,8 @@ impl Default for AppSettings {
             minimize_to_tray_on_close: true,
             start_with_windows: false,
             theme: "system".to_string(),
+            check_updates_on_startup: true,
+            after_queue_action: "none".to_string(),
             base_download_dir: "Downloads".to_string(),
             clipboard_extensions: vec![
                 "zip", "rar", "7z", "tar", "gz", "iso", "exe", "msi", "mp4", "mkv", "mp3", "pdf",

@@ -1,6 +1,8 @@
 import {
   CalendarClock,
+  DownloadCloud,
   Gauge,
+  ListPlus,
   Pause,
   Play,
   Plus,
@@ -18,12 +20,14 @@ interface ToolbarProps {
   onSearchChange: (val: string) => void;
   globalSpeedLimitBps: number | null;
   onAddUrl: () => void;
+  onOpenBatch: () => void;
   onResume: () => void;
   onPause: () => void;
   onStopAll: () => void;
   onDelete: () => void;
   onOpenScheduler: () => void;
   onCycleSpeedLimit: () => void;
+  onCheckUpdates: () => void;
   onOpenSettings: () => void;
 }
 
@@ -33,12 +37,14 @@ export function Toolbar({
   onSearchChange,
   globalSpeedLimitBps,
   onAddUrl,
+  onOpenBatch,
   onResume,
   onPause,
   onStopAll,
   onDelete,
   onOpenScheduler,
   onCycleSpeedLimit,
+  onCheckUpdates,
   onOpenSettings,
 }: ToolbarProps) {
   const canResume =
@@ -78,6 +84,7 @@ export function Toolbar({
     <header className="flex items-center justify-between gap-2 border-b border-border bg-surface-elevated px-3 py-2 select-none">
       <div className="flex items-center gap-1">
         <Btn icon={Plus} label="Add URL" onClick={onAddUrl} primary />
+        <Btn icon={ListPlus} label="Batch" onClick={onOpenBatch} />
         <div className="mx-1 h-4 w-px bg-border" />
         <Btn icon={Play} label="Resume" onClick={onResume} disabled={!canResume} />
         <Btn icon={Pause} label="Pause" onClick={onPause} disabled={!canPause} />
@@ -100,6 +107,7 @@ export function Toolbar({
             {globalSpeedLimitBps ? formatSpeed(globalSpeedLimitBps) : "Unlimited"}
           </span>
         </button>
+        <Btn icon={DownloadCloud} label="Updates" onClick={onCheckUpdates} />
         <Btn icon={Settings} label="Settings" onClick={onOpenSettings} />
       </div>
 
