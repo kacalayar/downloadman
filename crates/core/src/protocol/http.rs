@@ -280,15 +280,14 @@ impl ProtocolHandler for HttpProtocolHandler {
         let mut final_url = parsed.clone();
 
         // 1. Try HEAD first (cheap, avoids transferring body).
-        let head_res = self
-            .client
-            .head(parsed.clone())
-            .headers(headers.clone())
-            .send()
-            .await;
+        let head_res = tokio::time::timeout(
+            Duration::from_secs(10),
+            self.client.head(parsed.clone()).headers(headers.clone()).send(),
+        )
+        .await;
 
         let mut need_range_probe = true;
-        if let Ok(resp) = head_res {
+        if let Ok(Ok(resp)) = head_res {
             if resp.status().is_success() {
                 final_url = resp.url().clone();
                 let resp_headers = resp.headers();
@@ -315,7 +314,12 @@ impl ProtocolHandler for HttpProtocolHandler {
         if need_range_probe {
             let mut probe_headers = headers;
             probe_headers.insert(RANGE, HeaderValue::from_static("bytes=0-0"));
-            if let Ok(resp) = self.client.get(final_url.clone()).headers(probe_headers).send().await {
+            if let Ok(Ok(resp)) = tokio::time::timeout(
+                Duration::from_secs(10),
+                self.client.get(final_url.clone()).headers(probe_headers).send(),
+            )
+            .await
+            {
                 if resp.status() == StatusCode::PARTIAL_CONTENT || resp.status().is_success() {
                     final_url = resp.url().clone();
                     let resp_headers = resp.headers();

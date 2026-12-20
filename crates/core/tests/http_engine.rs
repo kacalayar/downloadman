@@ -63,6 +63,7 @@ async fn start_mock_server(cfg: Arc<MockServerConfig>) -> (String, tokio::task::
                 let mut parts = req_line.split_whitespace();
                 let method = parts.next().unwrap_or("GET");
                 let path = parts.next().unwrap_or("/");
+                eprintln!("[mock] {method} {path} (n={n})");
 
                 let mut range_hdr: Option<String> = None;
                 let mut if_range_hdr: Option<String> = None;
@@ -238,10 +239,13 @@ async fn test_dynamic_splitting_integrity() {
 
     let mgr = DownloadManager::open(&tmp.path().join("db.sqlite"), tmp.path()).expect("open mgr");
     eprintln!("[t1] manager opened");
-    let snap = mgr
-        .add_download(req_for(format!("{base_url}/payload.bin"), tmp.path(), 8), true)
-        .await
-        .expect("add download");
+    let snap = tokio::time::timeout(
+        Duration::from_secs(15),
+        mgr.add_download(req_for(format!("{base_url}/payload.bin"), tmp.path(), 8), true),
+    )
+    .await
+    .expect("add_download timed out after 15s")
+    .expect("add download");
     eprintln!("[t1] download added id={} total={:?}", snap.id, snap.total_size);
 
     let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(20)).await;
