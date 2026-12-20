@@ -84,3 +84,17 @@ assert.equal(shouldIntercept({ url: "https://cdn.example.com/download?id=1", fil
 assert.equal(shouldIntercept({ url: "https://old.example.com/x", finalUrl: "https://cdn.example.com/setup.exe" }, prefs), true);
 assert.equal(shouldIntercept({ url: "not-a-valid-url" }, prefs), false);
 console.log("OK: Browser extension shouldIntercept() passed 12/12 scenarios");
+
+// 7. Verify video sniffer content script is bundled in both built extensions:
+for (const target of ["chrome", "firefox"]) {
+  const manifestPath = path.join(root, `extension/dist/${target}/manifest.json`);
+  const contentPath = path.join(root, `extension/dist/${target}/content.js`);
+  assert.ok(fs.existsSync(contentPath), `Missing ${contentPath}`);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.ok(
+    Array.isArray(manifest.content_scripts) && manifest.content_scripts.length > 0,
+    `${target} manifest missing content_scripts for video button`,
+  );
+  assert.ok(manifest.permissions.includes("webRequest"), `${target} manifest missing webRequest`);
+}
+console.log("OK: Chrome & Firefox extension packages include floating video button & webRequest sniffer");

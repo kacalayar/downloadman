@@ -120,6 +120,29 @@ export interface ChecksumResult {
   matched: boolean | null;
 }
 
+export interface MediaToolsStatus {
+  yt_dlp_path: string | null;
+  ffmpeg_path: string | null;
+  yt_dlp_version: string | null;
+  ffmpeg_version: string | null;
+}
+
+export interface MediaFormatOption {
+  id: string;
+  label: string;
+  ext: string;
+  height: number | null;
+  approx_size: number | null;
+  audio_only: boolean;
+}
+
+export interface MediaInfo {
+  title: string;
+  duration_seconds: number | null;
+  extractor: string | null;
+  formats: MediaFormatOption[];
+}
+
 export interface PendingCapture {
   token: string;
   url: string;

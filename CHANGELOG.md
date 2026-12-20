@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- **Floating "Download with DownloadMan" Video Button** (`extension/src/content.js`) + `webRequest.onHeadersReceived` sniffer for `.mp4`/`.webm`/`.m3u8` streams and YouTube/Vimeo/Twitch/Dailymotion watch pages in both Chrome and Firefox extensions.
+- **Optional `yt-dlp` + `ffmpeg` Video Handler** (`crates/core/src/protocol/ytdlp.rs`) implementing `ProtocolHandler` with live progress parsing, cancellation, and hidden console execution on Windows.
+- **Quality / Resolution Picker** in *New Download* dialog for YouTube & supported streaming sites (`Best MP4`, `1080p`, `720p`, `Audio Only M4A`).
+- **`yt-dlp` & `ffmpeg` Status Panel** in Settings with one-line `winget install yt-dlp.yt-dlp Gyan.FFmpeg` hint.
+
+### Fixed
+- Fixed `If-Range` ETag mismatch restart reusing the cancelled `CancellationToken` (now cancels sibling workers cleanly and mints a fresh token on restart).
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

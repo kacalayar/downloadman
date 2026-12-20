@@ -120,6 +120,8 @@ pub fn run() {
             commands::check_for_updates,
             commands::install_update,
             commands::cancel_power_action,
+            commands::get_media_tools_status,
+            commands::probe_media_formats_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadMan");

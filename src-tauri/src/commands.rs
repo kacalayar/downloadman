@@ -2,8 +2,9 @@ use crate::state::{AppState, PendingCapture};
 use crate::updater::{self, UpdateInfo};
 use crate::windows_ui;
 use downloadman_core::{
-    compute_file_checksum, expand_url_pattern, AppSettings, CategoryRule, ChecksumResult,
-    DownloadQueue, DownloadRequest, DownloadSnapshot, ProbeResult,
+    compute_file_checksum, detect_media_tools, expand_url_pattern, probe_media_formats,
+    AppSettings, CategoryRule, ChecksumResult, DownloadQueue, DownloadRequest, DownloadSnapshot,
+    MediaInfo, MediaToolsStatus, ProbeResult,
 };
 use std::collections::BTreeMap;
 use tauri::{AppHandle, State};
@@ -326,4 +327,14 @@ pub fn cancel_power_action() -> Result<(), String> {
             .spawn();
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn get_media_tools_status() -> Result<MediaToolsStatus, String> {
+    Ok(detect_media_tools().await)
+}
+
+#[tauri::command]
+pub async fn probe_media_formats_cmd(url: String) -> Result<MediaInfo, String> {
+    probe_media_formats(&url).await.map_err(|e| e.to_string())
 }

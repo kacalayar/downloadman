@@ -1,20 +1,29 @@
 {
   "manifest_version": 3,
   "name": "DownloadMan Integration",
-  "version": "0.1.0",
-  "description": "Captures downloads in Chrome, Edge, and Brave and forwards them to the DownloadMan desktop app.",
+  "version": "0.3.0",
+  "description": "Captures downloads and detects streaming videos in Chrome, Edge, and Brave, forwarding them to DownloadMan.",
   "permissions": [
     "downloads",
     "cookies",
     "nativeMessaging",
     "storage",
-    "contextMenus"
+    "contextMenus",
+    "webRequest",
+    "tabs"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_title": "DownloadMan",
     "default_popup": "popup/popup.html"

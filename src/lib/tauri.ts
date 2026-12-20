@@ -7,6 +7,8 @@ import type {
   DownloadQueue,
   DownloadRequest,
   DownloadSnapshot,
+  MediaInfo,
+  MediaToolsStatus,
   PendingCapture,
   ProbeResult,
   UpdateInfo,
@@ -99,6 +101,9 @@ export const api = {
       expectedSha256,
     }),
   cancelPowerAction: () => invoke<void>("cancel_power_action"),
+  getMediaToolsStatus: () => invoke<MediaToolsStatus>("get_media_tools_status"),
+  probeMediaFormats: (url: string) =>
+    invoke<MediaInfo>("probe_media_formats_cmd", { url }),
 
   onSnapshots: (cb: (items: DownloadSnapshot[]) => void): Promise<UnlistenFn> =>
     listen<DownloadSnapshot[]>("downloads:snapshot", (e) => cb(e.payload)),

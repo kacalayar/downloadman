@@ -479,6 +479,7 @@ impl ProtocolHandler for HttpProtocolHandler {
                             return Err(CoreError::Cancelled);
                         }
                         Err(CoreError::ResourceChanged) => {
+                            cancel.cancel();
                             return Err(CoreError::ResourceChanged);
                         }
                         Err(err) => {
@@ -496,6 +497,10 @@ impl ProtocolHandler for HttpProtocolHandler {
         while let Some(joined) = join_set.join_next().await {
             match joined {
                 Ok(Ok(())) => {}
+                Ok(Err(CoreError::ResourceChanged)) => {
+                    first_err = Some(CoreError::ResourceChanged);
+                    ctx.cancel.cancel();
+                }
                 Ok(Err(CoreError::Cancelled)) => {
                     if first_err.is_none() {
                         first_err = Some(CoreError::Cancelled);

@@ -18,4 +18,12 @@ pub use db::Repository;
 pub use error::CoreError;
 pub use manager::DownloadManager;
 pub use models::*;
-pub use protocol::{hls::HlsProtocolHandler, http::HttpProtocolHandler, ProtocolHandler};
+pub use protocol::{
+    hls::HlsProtocolHandler,
+    http::HttpProtocolHandler,
+    ytdlp::{
+        detect_media_tools, is_ytdlp_site, probe_media_formats, MediaFormatOption, MediaInfo,
+        MediaToolsStatus, YtDlpProtocolHandler, YTDLP_FORMAT_HEADER,
+    },
+    ProtocolHandler,
+};

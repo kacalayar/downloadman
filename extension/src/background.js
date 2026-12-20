@@ -98,10 +98,70 @@ api.downloads.onCreated.addListener(async (item) => {
   }
 });
 
-api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "ping_host") {
     void sendNative({ type: "ping" }).then(sendResponse);
     return true;
   }
+  if (message?.type === "capture_page_video" && message.url) {
+    void forwardDownload({
+      url: message.url,
+      filename: null,
+      referrer: message.referrer || sender?.tab?.url || null,
+      forceDialog: true,
+    }).then(sendResponse);
+    return true;
+  }
+  if (message?.type === "get_detected_media") {
+    const tabId = sender?.tab?.id;
+    const entry = tabId != null ? detectedMediaByTab.get(tabId) : null;
+    sendResponse(entry ?? null);
+    return false;
+  }
   return false;
 });
+
+// Lightweight webRequest media sniffer for non-YouTube MP4/WebM/HLS streams.
+const detectedMediaByTab = new Map();
+
+function isSniffableMedia(url, contentType) {
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (/googlevideo\.com/i.test(url)) return false; // Handled via watch page + yt-dlp.
+  const lowerUrl = url.split("?")[0].toLowerCase();
+  if (lowerUrl.endsWith(".m3u8") || lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".webm")) {
+    return true;
+  }
+  const ct = (contentType || "").toLowerCase();
+  return (
+    ct.includes("application/vnd.apple.mpegurl") ||
+    ct.includes("application/x-mpegurl") ||
+    ct.startsWith("video/mp4") ||
+    ct.startsWith("video/webm")
+  );
+}
+
+if (api.webRequest && api.webRequest.onHeadersReceived) {
+  api.webRequest.onHeadersReceived.addListener(
+    (details) => {
+      if (details.tabId < 0) return;
+      const ctHeader = (details.responseHeaders || []).find(
+        (h) => h.name && h.name.toLowerCase() === "content-type",
+      );
+      if (isSniffableMedia(details.url, ctHeader?.value)) {
+        detectedMediaByTab.set(details.tabId, {
+          url: details.url,
+          contentType: ctHeader?.value || null,
+          ts: Date.now(),
+        });
+      }
+    },
+    { urls: ["<all_urls>"] },
+    ["responseHeaders"],
+  );
+}
+
+if (api.tabs && api.tabs.onRemoved) {
+  api.tabs.onRemoved.addListener((tabId) => {
+    detectedMediaByTab.delete(tabId);
+  });
+}

@@ -1,5 +1,6 @@
 pub mod hls;
 pub mod http;
+pub mod ytdlp;
 
 use crate::error::CoreError;
 use crate::limiter::SpeedLimiter;

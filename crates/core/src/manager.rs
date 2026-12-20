@@ -9,6 +9,7 @@ use crate::models::{
 };
 use crate::protocol::hls::HlsProtocolHandler;
 use crate::protocol::http::HttpProtocolHandler;
+use crate::protocol::ytdlp::YtDlpProtocolHandler;
 use crate::protocol::{ActiveTaskContext, LiveProgressSink, ProtocolHandler};
 use crate::queue::is_queue_schedule_active;
 use chrono::{Local, Utc};
@@ -133,10 +134,12 @@ impl DownloadManager {
         repo.recover_interrupted_downloads()?;
         let settings = repo.load_settings()?;
 
-        // Register HLS before generic HTTP so `.m3u8` URLs route to the stream handler.
+        // Register specific handlers (yt-dlp sites, HLS streams) before generic HTTP.
+        let ytdlp_handler = Arc::new(YtDlpProtocolHandler::new());
         let hls_handler = Arc::new(HlsProtocolHandler::new()?);
         let http_handler = Arc::new(HttpProtocolHandler::new()?);
-        let handlers: Vec<Arc<dyn ProtocolHandler>> = vec![hls_handler, http_handler];
+        let handlers: Vec<Arc<dyn ProtocolHandler>> =
+            vec![ytdlp_handler, hls_handler, http_handler];
         let (events, _) = broadcast::channel(256);
 
         let manager = Self {
@@ -307,6 +310,7 @@ impl DownloadManager {
         let use_sparse_files = settings.use_sparse_files;
         let global_limiter = self.global_limiter.clone();
         let mut current_segments = segments;
+        let mut current_cancel = cancel;
         let mut restarted_once = false;
 
         tokio::spawn(async move {
@@ -319,7 +323,7 @@ impl DownloadManager {
                     use_sparse_files,
                     global_limiter: global_limiter.clone(),
                     task_limiter: task_limiter.clone(),
-                    cancel: cancel.clone(),
+                    cancel: current_cancel.clone(),
                     live_state: sink,
                 };
 
@@ -336,6 +340,16 @@ impl DownloadManager {
                     let _ = manager.repo.update_download_record(&rec);
                     let _ = manager.repo.replace_segments(&download_id, &[], 0);
                     current_segments = Vec::new();
+                    // Mint a fresh CancellationToken so the restarted task isn't immediately cancelled.
+                    current_cancel = CancellationToken::new();
+                    if let Some(entry) = manager
+                        .active
+                        .lock()
+                        .expect("active mutex poisoned")
+                        .get_mut(&download_id)
+                    {
+                        entry.cancel = current_cancel.clone();
+                    }
                     continue;
                 }
 

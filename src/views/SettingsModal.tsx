@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/tauri";
-import type { AppSettings } from "../lib/types";
+import type { AppSettings, MediaToolsStatus } from "../lib/types";
 import { useDownloadStore } from "../store/downloads";
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
@@ -27,6 +27,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         },
   );
   const [saving, setSaving] = useState(false);
+  const [tools, setTools] = useState<MediaToolsStatus | null>(null);
+
+  useEffect(() => {
+    void api.getMediaToolsStatus().then(setTools).catch(() => {});
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
@@ -160,6 +165,27 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <option value="sleep">Sleep PC</option>
               <option value="shutdown">Shutdown PC (60s delay)</option>
             </select>
+          </div>
+
+          <div className="space-y-1 rounded-md border border-border bg-surface px-3 py-2 text-[11px]">
+            <div className="font-semibold text-fg">Video Tools (YouTube / Streaming)</div>
+            <div className="flex items-center justify-between text-fg-muted">
+              <span>yt-dlp</span>
+              <span className={tools?.yt_dlp_path ? "text-emerald-600 dark:text-emerald-300" : "text-amber-600"}>
+                {tools?.yt_dlp_path ? `Installed (${tools.yt_dlp_version ?? "ok"})` : "Not found"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-fg-muted">
+              <span>ffmpeg (optional merge)</span>
+              <span className={tools?.ffmpeg_path ? "text-emerald-600 dark:text-emerald-300" : "text-amber-600"}>
+                {tools?.ffmpeg_path ? "Installed" : "Not found"}
+              </span>
+            </div>
+            {(!tools?.yt_dlp_path || !tools?.ffmpeg_path) && (
+              <div className="pt-1 font-mono text-[10px] text-fg-muted">
+                Install: winget install yt-dlp.yt-dlp Gyan.FFmpeg
+              </div>
+            )}
           </div>
         </div>
 

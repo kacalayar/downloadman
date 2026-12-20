@@ -1,10 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Loader2 } from "lucide-react";
+import { FolderOpen, Loader2, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { applyTheme, formatBytes } from "../lib/format";
 import { api } from "../lib/tauri";
-import type { DownloadQueue, PendingCapture, ProbeResult } from "../lib/types";
+import type { DownloadQueue, MediaInfo, PendingCapture, ProbeResult } from "../lib/types";
+
+const VIDEO_SITE_PATTERN =
+  /(^|\.)(youtube\.com|youtu\.be|music\.youtube\.com|vimeo\.com|dailymotion\.com|twitch\.tv|tiktok\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|reddit\.com)$/i;
+
+function isVideoSiteUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      VIDEO_SITE_PATTERN.test(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
 
 interface NewDownloadDialogProps {
   token: string | null;
@@ -19,6 +34,8 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
   const [queues, setQueues] = useState<DownloadQueue[]>([]);
   const [capture, setCapture] = useState<PendingCapture | null>(null);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
+  const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
+  const [selectedFormatId, setSelectedFormatId] = useState<string>("");
   const [probing, setProbing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +79,26 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
   }, [token]);
 
   const runProbe = async (targetUrl: string, cap?: PendingCapture | null) => {
-    if (!targetUrl.trim()) return;
+    const trimmed = targetUrl.trim();
+    if (!trimmed) return;
     setProbing(true);
     setError(null);
+    setMediaInfo(null);
     try {
+      if (isVideoSiteUrl(trimmed)) {
+        const info = await api.probeMediaFormats(trimmed);
+        setMediaInfo(info);
+        if (info.formats[0]) {
+          setSelectedFormatId(info.formats[0].id);
+        }
+        const ext = info.formats[0]?.audio_only ? "m4a" : "mp4";
+        setFilename(`${info.title}.${ext}`);
+        setProbe(null);
+        return;
+      }
+
       const res = await api.probeUrl({
-        url: targetUrl.trim(),
+        url: trimmed,
         filename: cap?.filename ?? null,
         referrer: cap?.referrer ?? null,
         user_agent: cap?.user_agent ?? null,
@@ -101,6 +132,11 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
     setSubmitting(true);
     setError(null);
     try {
+      const headers: Record<string, string> = { ...(capture?.headers ?? {}) };
+      if (selectedFormatId && isVideoSiteUrl(url)) {
+        headers["x-dm-ytdlp-format"] = selectedFormatId;
+      }
+
       await api.createDownload(
         {
           url: url.trim(),
@@ -112,7 +148,7 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
           cookies: capture?.cookies ?? null,
           mime_type: probe?.mime_type ?? capture?.mime_type ?? null,
           content_length: probe?.total_size ?? capture?.content_length ?? null,
-          headers: capture?.headers ?? {},
+          headers,
           max_connections: connections,
         },
         startNow,
@@ -234,6 +270,37 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
             />
           </div>
         </div>
+
+        {mediaInfo && (
+          <div className="space-y-1.5 rounded-md border border-accent/30 bg-accent/10 p-2.5 text-xs">
+            <div className="flex items-center gap-1.5 font-medium text-accent">
+              <Video className="h-3.5 w-3.5" />
+              <span className="truncate">{mediaInfo.title}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] text-fg-muted">Quality:</label>
+              <select
+                value={selectedFormatId}
+                onChange={(e) => {
+                  const fmtId = e.target.value;
+                  setSelectedFormatId(fmtId);
+                  const chosen = mediaInfo.formats.find((f) => f.id === fmtId);
+                  if (chosen) {
+                    setFilename(`${mediaInfo.title}.${chosen.ext}`);
+                  }
+                }}
+                className="flex-1 rounded border border-border bg-surface-elevated px-2 py-1 text-xs"
+              >
+                {mediaInfo.formats.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                    {f.approx_size ? ` (~${formatBytes(f.approx_size)})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         {probe && (
           <div className="text-[11px] text-fg-muted">
