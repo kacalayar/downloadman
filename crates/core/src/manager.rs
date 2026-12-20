@@ -300,6 +300,7 @@ impl DownloadManager {
 
         let manager = self.clone();
         let download_id = id.to_string();
+        let sink: Arc<dyn LiveProgressSink> = Arc::clone(&live_state);
         let ctx = ActiveTaskContext {
             record: rec.clone(),
             initial_segments: segments,
@@ -308,7 +309,7 @@ impl DownloadManager {
             global_limiter: self.global_limiter.clone(),
             task_limiter,
             cancel,
-            live_state: Arc::clone(&live_state),
+            live_state: sink,
         };
 
         tokio::spawn(async move {
