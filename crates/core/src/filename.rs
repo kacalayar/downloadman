@@ -75,8 +75,8 @@ pub fn parse_content_disposition(header: &str) -> Option<String> {
 }
 
 fn filename_from_url(url: &Url) -> Option<String> {
-    let segments = url.path_segments()?;
-    let last = segments.last()?.trim();
+    let mut segments = url.path_segments()?;
+    let last = segments.next_back()?.trim();
     if last.is_empty() {
         return None;
     }

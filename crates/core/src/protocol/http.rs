@@ -148,10 +148,8 @@ impl Coordinator {
         for (pos, seg) in guard.iter().enumerate() {
             if seg.state == SegmentState::Active {
                 let rem = seg.remaining_claimable();
-                if rem >= 2 * self.min_split_bytes {
-                    if best.map(|(_, b)| rem > b).unwrap_or(true) {
-                        best = Some((pos, rem));
-                    }
+                if rem >= 2 * self.min_split_bytes && best.map(|(_, b)| rem > b).unwrap_or(true) {
+                    best = Some((pos, rem));
                 }
             }
         }
