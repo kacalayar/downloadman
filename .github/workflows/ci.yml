@@ -58,7 +58,7 @@ jobs:
           $lines = $out | ForEach-Object { ("$_" -replace '\x1b\[[0-9;]*m', '').Trim() } | Where-Object { $_ }
           $lines | ForEach-Object { Write-Output $_ }
           if ($code -ne 0) {
-            $errs = $lines | Where-Object { $_ -match ':\s*(error|warning)|^error' } | Select-Object -First 25
+            $errs = $lines | Where-Object { $_ -match ':\s*(error|warning)|^error|^note:' } | Select-Object -First 30
             if (-not $errs) { $errs = $lines | Select-Object -Last 20 }
             foreach ($e in $errs) { Write-Output "::error title=clippy::$e" }
             exit $code

@@ -300,117 +300,126 @@ impl DownloadManager {
 
         let manager = self.clone();
         let download_id = id.to_string();
-        let sink = Arc::clone(&live_state) as Arc<dyn LiveProgressSink>;
-        let ctx = ActiveTaskContext {
-            record: rec.clone(),
-            initial_segments: segments,
-            min_split_bytes: settings.min_split_bytes,
-            use_sparse_files: settings.use_sparse_files,
-            global_limiter: self.global_limiter.clone(),
-            task_limiter,
-            cancel,
-            live_state: sink,
-        };
+        let min_split_bytes = settings.min_split_bytes;
+        let use_sparse_files = settings.use_sparse_files;
+        let global_limiter = self.global_limiter.clone();
+        let mut current_segments = segments;
+        let mut restarted_once = false;
 
         tokio::spawn(async move {
-            let result = handler.run(ctx).await;
+            loop {
+                let sink = Arc::clone(&live_state) as Arc<dyn LiveProgressSink>;
+                let ctx = ActiveTaskContext {
+                    record: rec.clone(),
+                    initial_segments: std::mem::take(&mut current_segments),
+                    min_split_bytes,
+                    use_sparse_files,
+                    global_limiter: global_limiter.clone(),
+                    task_limiter: task_limiter.clone(),
+                    cancel: cancel.clone(),
+                    live_state: sink,
+                };
 
-            // Remove active handle first so status changes reflect cleanly.
-            manager
-                .active
-                .lock()
-                .expect("active mutex poisoned")
-                .remove(&download_id);
+                let result = handler.run(ctx).await;
 
-            let (latest_segments, latest_bytes) = {
-                let s = live_state.segments.lock().expect("segments poisoned").clone();
-                let b = *live_state.downloaded_bytes.lock().expect("dl bytes poisoned");
-                (s, b)
-            };
+                if matches!(result, Err(CoreError::ResourceChanged)) && !restarted_once {
+                    restarted_once = true;
+                    rec.total_size = *live_state.total_size.lock().expect("poisoned");
+                    rec.supports_range = *live_state.supports_range.lock().expect("poisoned");
+                    rec.etag = live_state.etag.lock().expect("poisoned").clone();
+                    rec.last_modified = live_state.last_modified.lock().expect("poisoned").clone();
+                    rec.final_url = live_state.final_url.lock().expect("poisoned").clone();
+                    rec.downloaded_bytes = 0;
+                    let _ = manager.repo.update_download_record(&rec);
+                    let _ = manager.repo.replace_segments(&download_id, &[], 0);
+                    current_segments = Vec::new();
+                    continue;
+                }
 
-            let _ = manager
-                .repo
-                .replace_segments(&download_id, &latest_segments, latest_bytes);
+                // Remove active handle first so status changes reflect cleanly.
+                manager
+                    .active
+                    .lock()
+                    .expect("active mutex poisoned")
+                    .remove(&download_id);
 
-            match result {
-                Ok(outcome) => {
-                    let final_path =
-                        deduplicate_path(Path::new(&rec.save_dir), &rec.filename);
-                    let final_name = final_path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or(&rec.filename)
-                        .to_string();
+                let (latest_segments, latest_bytes) = {
+                    let s = live_state.segments.lock().expect("segments poisoned").clone();
+                    let b = *live_state.downloaded_bytes.lock().expect("dl bytes poisoned");
+                    (s, b)
+                };
 
-                    let part = Path::new(&rec.part_path);
-                    let rename_res = tokio::fs::rename(part, &final_path).await;
-                    if let Err(err) = rename_res {
-                        error!(id = %download_id, "failed to rename .part file: {err}");
+                let _ = manager
+                    .repo
+                    .replace_segments(&download_id, &latest_segments, latest_bytes);
+
+                match result {
+                    Ok(outcome) => {
+                        let final_path =
+                            deduplicate_path(Path::new(&rec.save_dir), &rec.filename);
+                        let final_name = final_path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(&rec.filename)
+                            .to_string();
+
+                        let part = Path::new(&rec.part_path);
+                        let rename_res = tokio::fs::rename(part, &final_path).await;
+                        if let Err(err) = rename_res {
+                            error!(id = %download_id, "failed to rename .part file: {err}");
+                            let _ = manager.repo.set_download_status(
+                                &download_id,
+                                DownloadStatus::Error,
+                                Some(&format!("Failed to finalize file: {err}")),
+                            );
+                            let _ = manager.events.send(ManagerEvent::Failed {
+                                id: download_id,
+                                filename: rec.filename,
+                                error: err.to_string(),
+                            });
+                            break;
+                        }
+
+                        if let Ok(Some(mut updated)) = manager.repo.get_download(&download_id) {
+                            updated.filename = final_name.clone();
+                            updated.status = DownloadStatus::Completed;
+                            updated.total_size = Some(outcome.total_bytes);
+                            updated.downloaded_bytes = outcome.total_bytes;
+                            updated.error_message = None;
+                            updated.completed_at = Some(Utc::now().timestamp());
+                            let _ = manager.repo.update_download_record(&updated);
+                        }
+
+                        info!(id = %download_id, path = %final_path.display(), "download completed");
+                        let _ = manager.events.send(ManagerEvent::Completed {
+                            id: download_id,
+                            filename: final_name,
+                            path: final_path.to_string_lossy().into_owned(),
+                        });
+                    }
+                    Err(CoreError::Cancelled) => {
+                        let _ = manager.repo.set_download_status(
+                            &download_id,
+                            DownloadStatus::Paused,
+                            None,
+                        );
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        warn!(id = %download_id, "download failed: {msg}");
                         let _ = manager.repo.set_download_status(
                             &download_id,
                             DownloadStatus::Error,
-                            Some(&format!("Failed to finalize file: {err}")),
+                            Some(&msg),
                         );
                         let _ = manager.events.send(ManagerEvent::Failed {
                             id: download_id,
                             filename: rec.filename,
-                            error: err.to_string(),
+                            error: msg,
                         });
-                        return;
                     }
-
-                    if let Ok(Some(mut updated)) = manager.repo.get_download(&download_id) {
-                        updated.filename = final_name.clone();
-                        updated.status = DownloadStatus::Completed;
-                        updated.total_size = Some(outcome.total_bytes);
-                        updated.downloaded_bytes = outcome.total_bytes;
-                        updated.error_message = None;
-                        updated.completed_at = Some(Utc::now().timestamp());
-                        let _ = manager.repo.update_download_record(&updated);
-                    }
-
-                    info!(id = %download_id, path = %final_path.display(), "download completed");
-                    let _ = manager.events.send(ManagerEvent::Completed {
-                        id: download_id,
-                        filename: final_name,
-                        path: final_path.to_string_lossy().into_owned(),
-                    });
                 }
-                Err(CoreError::Cancelled) => {
-                    let _ = manager.repo.set_download_status(
-                        &download_id,
-                        DownloadStatus::Paused,
-                        None,
-                    );
-                }
-                Err(CoreError::ResourceChanged) => {
-                    // Metadata updated by LiveState::on_metadata; restart cleanly from byte 0.
-                    if let Ok(Some(mut updated)) = manager.repo.get_download(&download_id) {
-                        updated.total_size = *live_state.total_size.lock().expect("poisoned");
-                        updated.supports_range = *live_state.supports_range.lock().expect("poisoned");
-                        updated.etag = live_state.etag.lock().expect("poisoned").clone();
-                        updated.last_modified = live_state.last_modified.lock().expect("poisoned").clone();
-                        updated.final_url = live_state.final_url.lock().expect("poisoned").clone();
-                        updated.downloaded_bytes = 0;
-                        let _ = manager.repo.update_download_record(&updated);
-                        let _ = manager.repo.replace_segments(&download_id, &[], 0);
-                    }
-                    let _ = manager.start_download(&download_id).await;
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    warn!(id = %download_id, "download failed: {msg}");
-                    let _ = manager.repo.set_download_status(
-                        &download_id,
-                        DownloadStatus::Error,
-                        Some(&msg),
-                    );
-                    let _ = manager.events.send(ManagerEvent::Failed {
-                        id: download_id,
-                        filename: rec.filename,
-                        error: msg,
-                    });
-                }
+                break;
             }
         });
 
