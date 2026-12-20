@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Fixed
+- Fixed blank/frozen/uncloseable *New Download* & *Progress* popup windows on Windows caused by creating `WebviewWindow` synchronously on the UI thread (`open_new_download_window`, `open_progress_window`, and tray `add_url` handler).
+- Prevented window label collisions during rapid browser captures (`new-download-*` unique labels + `capabilities/default.json` wildcard).
+- Added React `ErrorBoundary`, `try/catch` error reporting, and `Escape` close shortcut to popup windows.
+
+### Added
+- 5 new end-to-end Rust core integration scenarios (`HEAD` 405 fallback, `If-Range` ETag mismatch clean restart, speed limiter throttling, URL refresh & delete cleanup, SQLite settings/queue persistence).
+- Automated static guard & extension scenario suite (`scripts/verify-app.mjs`) in CI covering WebView2 UI-thread deadlock checks, Tokio runtime setup check, frontend/backend IPC command parity, capabilities coverage, and 12 `shouldIntercept()` browser extension cases.
+
 ## [0.1.1] - 2026-12-20
 
 ### Fixed

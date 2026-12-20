@@ -24,25 +24,41 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void (async () => {
-      const [settings, queueList, pending] = await Promise.all([
-        api.getSettings(),
-        api.listQueues(),
-        token ? api.getPendingCapture(token) : Promise.resolve(null),
-      ]);
-      applyTheme(settings.theme);
-      setConnections(settings.default_connections);
-      setSaveDir(settings.base_download_dir);
-      setQueues(queueList);
-      if (queueList[0]) setQueueId(queueList[0].id);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void handleCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
 
-      if (pending) {
-        setCapture(pending);
-        setUrl(pending.url);
-        if (pending.filename) setFilename(pending.filename);
-        await runProbe(pending.url, pending);
+    void (async () => {
+      try {
+        const [settings, queueList, pending] = await Promise.all([
+          api.getSettings(),
+          api.listQueues(),
+          token ? api.getPendingCapture(token) : Promise.resolve(null),
+        ]);
+        applyTheme(settings.theme);
+        setConnections(settings.default_connections);
+        setSaveDir(settings.base_download_dir);
+        setQueues(queueList);
+        if (queueList[0]) setQueueId(queueList[0].id);
+
+        if (pending) {
+          setCapture(pending);
+          setUrl(pending.url);
+          if (pending.filename) setFilename(pending.filename);
+          await runProbe(pending.url, pending);
+        }
+      } catch (err) {
+        setError(`Failed to load dialog settings: ${String(err)}`);
       }
     })();
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const runProbe = async (targetUrl: string, cap?: PendingCapture | null) => {

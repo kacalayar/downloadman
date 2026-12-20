@@ -40,7 +40,11 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     let _ = windows_ui::show_main_window(app);
                 }
                 "add_url" => {
-                    let _ = windows_ui::open_new_download_window(app, None);
+                    // Spawn off the UI thread to prevent WebView2 window creation deadlock on Windows.
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = windows_ui::open_new_download_window(&handle, None);
+                    });
                 }
                 "pause_all" => {
                     let _ = state.manager.pause_all();

@@ -30,6 +30,7 @@ struct MockServerConfig {
     data: Arc<Vec<u8>>,
     supports_range: bool,
     include_content_length: bool,
+    reject_head_405: bool,
     etag: Arc<std::sync::Mutex<String>>,
     swap_etag_on_resume: Arc<AtomicBool>,
     content_disposition: Option<String>,
@@ -77,6 +78,13 @@ async fn start_mock_server(cfg: Arc<MockServerConfig>) -> (String, tokio::task::
                             if_range_hdr = Some(v.trim().to_string());
                         }
                     }
+                }
+
+                // Simulate servers that reject HEAD with 405 Method Not Allowed.
+                if method == "HEAD" && cfg.reject_head_405 {
+                    let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                    return;
                 }
 
                 // Redirect endpoint tests 302 -> /file.bin
@@ -228,6 +236,7 @@ async fn test_dynamic_splitting_integrity() {
         data,
         supports_range: true,
         include_content_length: true,
+        reject_head_405: false,
         etag: Arc::new(std::sync::Mutex::new("\"v1\"".to_string())),
         swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
         content_disposition: None,
@@ -267,6 +276,7 @@ async fn test_pause_resume_persistence() {
         data,
         supports_range: true,
         include_content_length: true,
+        reject_head_405: false,
         etag: Arc::new(std::sync::Mutex::new("\"v1\"".to_string())),
         swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
         content_disposition: None,
@@ -317,6 +327,7 @@ async fn test_no_range_unknown_length_fallback() {
         data,
         supports_range: false,
         include_content_length: false,
+        reject_head_405: false,
         etag: Arc::new(std::sync::Mutex::new("\"norng\"".to_string())),
         swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
         content_disposition: None,
@@ -352,6 +363,7 @@ async fn test_redirect_and_rfc5987_filename() {
         data,
         supports_range: true,
         include_content_length: true,
+        reject_head_405: false,
         etag: Arc::new(std::sync::Mutex::new("\"redir\"".to_string())),
         swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
         content_disposition: Some(
@@ -377,4 +389,191 @@ async fn test_redirect_and_rfc5987_filename() {
 
     mgr.shutdown().await;
     server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_head_405_fallback_to_get_range() {
+    let tmp = TempDir::new().expect("tempdir");
+    let data = Arc::new(deterministic_payload(512 * 1024));
+    let expected_hash = sha256_hex(&data);
+
+    let cfg = Arc::new(MockServerConfig {
+        data,
+        supports_range: true,
+        include_content_length: true,
+        reject_head_405: true,
+        etag: Arc::new(std::sync::Mutex::new("\"h405\"".to_string())),
+        swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
+        content_disposition: None,
+        chunk_delay_ms: 0,
+    });
+    let (base_url, server) = start_mock_server(cfg).await;
+
+    let mgr = DownloadManager::open(&tmp.path().join("db.sqlite"), tmp.path()).expect("open mgr");
+    let snap = mgr
+        .add_download(req_for(format!("{base_url}/nohead.bin"), tmp.path(), 4), true)
+        .await
+        .expect("add");
+    assert!(snap.supports_range, "GET Range: bytes=0-0 fallback should detect range support");
+    assert_eq!(snap.total_size, Some(512 * 1024));
+
+    let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read file");
+    assert_eq!(sha256_hex(&saved), expected_hash);
+
+    mgr.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_if_range_etag_mismatch_restarts_cleanly() {
+    let tmp = TempDir::new().expect("tempdir");
+    let data = Arc::new(deterministic_payload(3 * 1024 * 1024));
+    let expected_hash = sha256_hex(&data);
+    let swap_flag = Arc::new(AtomicBool::new(false));
+
+    let cfg = Arc::new(MockServerConfig {
+        data,
+        supports_range: true,
+        include_content_length: true,
+        reject_head_405: false,
+        etag: Arc::new(std::sync::Mutex::new("\"v1\"".to_string())),
+        swap_etag_on_resume: Arc::clone(&swap_flag),
+        content_disposition: None,
+        chunk_delay_ms: 12,
+    });
+    let (base_url, server) = start_mock_server(cfg).await;
+
+    let mgr = DownloadManager::open(&tmp.path().join("etag.sqlite"), tmp.path()).expect("open mgr");
+    let snap = mgr
+        .add_download(req_for(format!("{base_url}/etag.bin"), tmp.path(), 2), true)
+        .await
+        .expect("add");
+
+    tokio::time::sleep(Duration::from_millis(160)).await;
+    mgr.pause_download(&snap.id).expect("pause");
+    let paused = wait_for_status(&mgr, &snap.id, DownloadStatus::Paused, Duration::from_secs(5)).await;
+    assert!(paused.downloaded_bytes > 0);
+
+    // Next request sees ETag swapped -> server returns 200 OK -> engine restarts cleanly.
+    swap_flag.store(true, Ordering::SeqCst);
+    mgr.start_download(&snap.id).await.expect("resume");
+    let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(25)).await;
+    let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read restarted file");
+    assert_eq!(sha256_hex(&saved), expected_hash);
+
+    mgr.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_speed_limiter_throttling() {
+    let tmp = TempDir::new().expect("tempdir");
+    let data = Arc::new(deterministic_payload(512 * 1024));
+    let expected_hash = sha256_hex(&data);
+
+    let cfg = Arc::new(MockServerConfig {
+        data,
+        supports_range: true,
+        include_content_length: true,
+        reject_head_405: false,
+        etag: Arc::new(std::sync::Mutex::new("\"lim\"".to_string())),
+        swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
+        content_disposition: None,
+        chunk_delay_ms: 0,
+    });
+    let (base_url, server) = start_mock_server(cfg).await;
+
+    let mgr = DownloadManager::open(&tmp.path().join("lim.sqlite"), tmp.path()).expect("open mgr");
+    let mut req = req_for(format!("{base_url}/limited.bin"), tmp.path(), 1);
+    req.speed_limit_bps = Some(512 * 1024); // 512 KiB/s
+    let started = Instant::now();
+    let snap = mgr.add_download(req, true).await.expect("add limited");
+    let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    let elapsed = started.elapsed();
+
+    let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read limited file");
+    assert_eq!(sha256_hex(&saved), expected_hash);
+    assert!(
+        elapsed >= Duration::from_millis(250),
+        "expected throttling delay, completed in {elapsed:?}"
+    );
+
+    mgr.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_delete_download_and_refresh_url() {
+    let tmp = TempDir::new().expect("tempdir");
+    let data = Arc::new(deterministic_payload(256 * 1024));
+    let expected_hash = sha256_hex(&data);
+
+    let cfg = Arc::new(MockServerConfig {
+        data,
+        supports_range: true,
+        include_content_length: true,
+        reject_head_405: false,
+        etag: Arc::new(std::sync::Mutex::new("\"ref\"".to_string())),
+        swap_etag_on_resume: Arc::new(AtomicBool::new(false)),
+        content_disposition: None,
+        chunk_delay_ms: 0,
+    });
+    let (base_url, server) = start_mock_server(cfg).await;
+
+    let mgr = DownloadManager::open(&tmp.path().join("ops.sqlite"), tmp.path()).expect("open mgr");
+    let snap = mgr
+        .add_download(req_for(format!("{base_url}/old.bin"), tmp.path(), 2), false)
+        .await
+        .expect("add paused/queued");
+    mgr.refresh_download_url(&snap.id, format!("{base_url}/new.bin"), None, None)
+        .await
+        .expect("refresh url");
+    mgr.start_download(&snap.id).await.expect("start after refresh");
+
+    let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    let final_path = tmp.path().join(&done.filename);
+    assert_eq!(sha256_hex(&std::fs::read(&final_path).expect("read")), expected_hash);
+
+    mgr.delete_download(&snap.id, true).await.expect("delete");
+    assert!(mgr.get_snapshot(&snap.id).is_err(), "deleted item must not exist");
+    assert!(!final_path.exists(), "delete_file=true should remove completed file");
+
+    mgr.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_settings_and_queue_persistence() {
+    let tmp = TempDir::new().expect("tempdir");
+    let db_path = tmp.path().join("persist.sqlite");
+
+    {
+        let mgr = DownloadManager::open(&db_path, tmp.path()).expect("open mgr 1");
+        let mut settings = mgr.get_settings().expect("get settings");
+        settings.default_connections = 16;
+        settings.clipboard_monitor_enabled = true;
+        settings.theme = "dark".to_string();
+        mgr.update_settings(settings).expect("save settings");
+
+        let mut queues = mgr.list_queues().expect("list queues");
+        queues[0].max_concurrent = 5;
+        queues[0].schedule_enabled = true;
+        queues[0].start_time_hhmm = Some("02:00".to_string());
+        queues[0].stop_time_hhmm = Some("05:00".to_string());
+        mgr.upsert_queue(&queues[0]).expect("upsert queue");
+        mgr.shutdown().await;
+    }
+
+    let mgr2 = DownloadManager::open(&db_path, tmp.path()).expect("open mgr 2");
+    let s2 = mgr2.get_settings().expect("reload settings");
+    assert_eq!(s2.default_connections, 16);
+    assert!(s2.clipboard_monitor_enabled);
+    assert_eq!(s2.theme, "dark");
+
+    let q2 = mgr2.list_queues().expect("reload queues");
+    assert_eq!(q2[0].max_concurrent, 5);
+    assert!(q2[0].schedule_enabled);
+    assert_eq!(q2[0].start_time_hhmm.as_deref(), Some("02:00"));
+    mgr2.shutdown().await;
 }

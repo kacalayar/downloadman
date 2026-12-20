@@ -178,16 +178,18 @@ pub fn discard_pending_capture(state: State<'_, AppState>, token: String) {
 }
 
 #[tauri::command]
-pub fn open_new_download_window(app: AppHandle, token: Option<String>) -> Result<(), String> {
+pub async fn open_new_download_window(app: AppHandle, token: Option<String>) -> Result<(), String> {
+    // MUST be async on Windows to avoid deadlocking WebView2's main UI thread.
     windows_ui::open_new_download_window(&app, token.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn open_progress_window(
+pub async fn open_progress_window(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), String> {
+    // MUST be async on Windows to avoid deadlocking WebView2's main UI thread.
     let title = state
         .manager
         .get_snapshot(&id)
@@ -197,7 +199,7 @@ pub fn open_progress_window(
 }
 
 #[tauri::command]
-pub fn open_file(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub async fn open_file(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let rec = state
         .manager
         .repo()
@@ -211,7 +213,7 @@ pub fn open_file(app: AppHandle, state: State<'_, AppState>, id: String) -> Resu
 }
 
 #[tauri::command]
-pub fn reveal_in_explorer(
+pub async fn reveal_in_explorer(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,

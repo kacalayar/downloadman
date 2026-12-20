@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default desktop capabilities for DownloadMan windows",
-  "windows": ["main", "new-download", "settings", "progress-*"],
+  "windows": ["main", "new-download", "new-download-*", "settings", "progress-*"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

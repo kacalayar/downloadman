@@ -85,7 +85,7 @@ jobs:
           $proc = Start-Process -FilePath "cargo" `
             -ArgumentList "test","--workspace","--color=never","--","--test-threads=1","--nocapture" `
             -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
-          $finished = $proc.WaitForExit(90000)
+          $finished = $proc.WaitForExit(150000)
           if (-not $finished) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             Get-Process | Where-Object { $_.Path -like "*\target\debug\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -150,6 +150,9 @@ jobs:
         run: |
           pnpm ext:build
           node -e "JSON.parse(require('fs').readFileSync('extension/dist/chrome/manifest.json','utf8')); JSON.parse(require('fs').readFileSync('extension/dist/firefox/manifest.json','utf8'));"
+
+      - name: Run static Tauri & extension scenario checks
+        run: node scripts/verify-app.mjs
 
       - name: Upload Chrome extension artifact
         uses: actions/upload-artifact@v4

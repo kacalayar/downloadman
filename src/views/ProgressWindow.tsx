@@ -18,33 +18,59 @@ export function ProgressWindow({ downloadId }: { downloadId: string }) {
   const [snap, setSnap] = useState<DownloadSnapshot | null>(null);
   const [samples, setSamples] = useState<number[]>([]);
   const [limitKb, setLimitKb] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    void (async () => {
-      const [settings, detail] = await Promise.all([
-        api.getSettings(),
-        api.getDownloadDetail(downloadId),
-      ]);
-      applyTheme(settings.theme);
-      setSnap(detail);
-      if (detail.speed_limit_bps) {
-        setLimitKb(String(Math.round(detail.speed_limit_bps / 1024)));
-      }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") void getCurrentWindow().close();
+    };
+    window.addEventListener("keydown", onKeyDown);
 
-      unlisten = await api.onSnapshots((items) => {
-        const found = items.find((i) => i.id === downloadId);
-        if (!found) return;
-        setSnap(found);
-        if (found.status === "downloading") {
-          setSamples((prev) => [...prev.slice(-49), found.speed_bps]);
+    void (async () => {
+      try {
+        const [settings, detail] = await Promise.all([
+          api.getSettings(),
+          api.getDownloadDetail(downloadId),
+        ]);
+        applyTheme(settings.theme);
+        setSnap(detail);
+        if (detail.speed_limit_bps) {
+          setLimitKb(String(Math.round(detail.speed_limit_bps / 1024)));
         }
-      });
+
+        unlisten = await api.onSnapshots((items) => {
+          const found = items.find((i) => i.id === downloadId);
+          if (!found) return;
+          setSnap(found);
+          if (found.status === "downloading") {
+            setSamples((prev) => [...prev.slice(-49), found.speed_bps]);
+          }
+        });
+      } catch (err) {
+        setLoadError(String(err));
+      }
     })();
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       if (unlisten) unlisten();
     };
   }, [downloadId]);
+
+  if (loadError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-4 text-center text-xs">
+        <div className="text-rose-500">{loadError}</div>
+        <button
+          type="button"
+          onClick={() => void getCurrentWindow().close()}
+          className="rounded-md bg-accent px-3 py-1.5 font-medium text-white"
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
 
   if (!snap) {
     return (
