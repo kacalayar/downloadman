@@ -91,9 +91,11 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
         ));
     }
 
-    let release: GithubRelease = resp
-        .json()
+    let body = resp
+        .text()
         .await
+        .map_err(|e| format!("Failed to read release metadata: {e}"))?;
+    let release: GithubRelease = serde_json::from_str(&body)
         .map_err(|e| format!("Failed to parse release metadata: {e}"))?;
 
     let latest = release.tag_name.trim_start_matches(['v', 'V']).to_string();
