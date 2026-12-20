@@ -189,7 +189,14 @@ async fn wait_for_status(
         if snap.status == DownloadStatus::Error && target != DownloadStatus::Error {
             panic!("download entered error state unexpectedly: {:?}", snap.error_message);
         }
-        assert!(Instant::now() < deadline, "timed out waiting for status {target:?}; last={:?}", snap.status);
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for status {target:?}; last={:?}, bytes={}/{:?}, segs={:?}",
+            snap.status,
+            snap.downloaded_bytes,
+            snap.total_size,
+            snap.segments
+        );
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
 }
@@ -227,19 +234,24 @@ async fn test_dynamic_splitting_integrity() {
         chunk_delay_ms: 0,
     });
     let (base_url, server) = start_mock_server(cfg).await;
+    eprintln!("[t1] server up at {base_url}");
 
     let mgr = DownloadManager::open(&tmp.path().join("db.sqlite"), tmp.path()).expect("open mgr");
+    eprintln!("[t1] manager opened");
     let snap = mgr
         .add_download(req_for(format!("{base_url}/payload.bin"), tmp.path(), 8), true)
         .await
         .expect("add download");
+    eprintln!("[t1] download added id={} total={:?}", snap.id, snap.total_size);
 
     let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(20)).await;
+    eprintln!("[t1] completed {}", done.filename);
     let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read final file");
     assert_eq!(sha256_hex(&saved), expected_hash);
 
     mgr.shutdown().await;
     server.abort();
+    eprintln!("[t1] done");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -258,6 +270,7 @@ async fn test_pause_resume_persistence() {
         chunk_delay_ms: 15,
     });
     let (base_url, server) = start_mock_server(cfg).await;
+    eprintln!("[t2] server up at {base_url}");
     let db_path = tmp.path().join("resume.sqlite");
 
     // Start, let partial bytes accumulate, pause, and drop manager completely.
@@ -267,18 +280,23 @@ async fn test_pause_resume_persistence() {
             .add_download(req_for(format!("{base_url}/resume.bin"), tmp.path(), 4), true)
             .await
             .expect("add");
+        eprintln!("[t2] started id={}", snap.id);
         tokio::time::sleep(Duration::from_millis(180)).await;
         mgr.pause_download(&snap.id).expect("pause");
+        eprintln!("[t2] pause requested");
         let paused = wait_for_status(&mgr, &snap.id, DownloadStatus::Paused, Duration::from_secs(5)).await;
+        eprintln!("[t2] paused bytes={}", paused.downloaded_bytes);
         assert!(paused.downloaded_bytes > 0, "expected partial progress before pause");
         mgr.shutdown().await;
         snap.id
     };
 
     // Reopen brand new manager from the same SQLite DB and resume to completion.
+    eprintln!("[t2] reopening manager");
     let mgr2 = DownloadManager::open(&db_path, tmp.path()).expect("open mgr 2");
     mgr2.start_download(&id).await.expect("resume");
     let done = wait_for_status(&mgr2, &id, DownloadStatus::Completed, Duration::from_secs(20)).await;
+    eprintln!("[t2] resumed complete");
     let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read resumed file");
     assert_eq!(sha256_hex(&saved), expected_hash);
 
@@ -302,15 +320,18 @@ async fn test_no_range_unknown_length_fallback() {
         chunk_delay_ms: 0,
     });
     let (base_url, server) = start_mock_server(cfg).await;
+    eprintln!("[t3] server up at {base_url}");
 
     let mgr = DownloadManager::open(&tmp.path().join("db.sqlite"), tmp.path()).expect("open mgr");
     let snap = mgr
         .add_download(req_for(format!("{base_url}/stream.bin"), tmp.path(), 8), true)
         .await
         .expect("add");
+    eprintln!("[t3] added id={} supports_range={}", snap.id, snap.supports_range);
     assert!(!snap.supports_range);
 
     let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    eprintln!("[t3] completed");
     let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read streamed file");
     assert_eq!(sha256_hex(&saved), expected_hash);
 
@@ -336,15 +357,18 @@ async fn test_redirect_and_rfc5987_filename() {
         chunk_delay_ms: 0,
     });
     let (base_url, server) = start_mock_server(cfg).await;
+    eprintln!("[t4] server up at {base_url}");
 
     let mgr = DownloadManager::open(&tmp.path().join("db.sqlite"), tmp.path()).expect("open mgr");
     let snap = mgr
         .add_download(req_for(format!("{base_url}/redirect"), tmp.path(), 4), true)
         .await
         .expect("add");
+    eprintln!("[t4] added id={} filename={}", snap.id, snap.filename);
     assert_eq!(snap.filename, "laporan final.pdf");
 
     let done = wait_for_status(&mgr, &snap.id, DownloadStatus::Completed, Duration::from_secs(15)).await;
+    eprintln!("[t4] completed");
     let saved = std::fs::read(tmp.path().join(&done.filename)).expect("read redirected file");
     assert_eq!(sha256_hex(&saved), expected_hash);
 

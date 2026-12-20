@@ -88,13 +88,12 @@ jobs:
           $finished = $proc.WaitForExit(90000)
           if (-not $finished) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-            Get-Process | Where-Object { $_.Path -like "*\target\debug\deps\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-            $tail = @()
-            if (Test-Path $log) { $tail += (Get-Content $log -Tail 25) }
-            if (Test-Path $errLog) { $tail += (Get-Content $errLog -Tail 15) }
-            Write-Output ($tail -join "`n")
-            $joined = ($tail | Select-Object -Last 10) -join " | "
-            Write-Output "::error title=test-hang::cargo test exceeded 90s watchdog: $joined"
+            Get-Process | Where-Object { $_.Path -like "*\target\debug\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+            $outTail = if (Test-Path $log) { (Get-Content $log -Tail 12) -join " | " } else { "" }
+            $errTail = if (Test-Path $errLog) { (Get-Content $errLog -Tail 12) -join " | " } else { "" }
+            Write-Output "STDOUT: $outTail"
+            Write-Output "STDERR: $errTail"
+            Write-Output "::error title=test-hang::OUT=[$outTail] ERR=[$errTail]"
             exit 124
           }
           $out = @()
