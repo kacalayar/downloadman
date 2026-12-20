@@ -72,10 +72,6 @@ struct YtDlpJson {
 #[derive(Debug, Deserialize)]
 struct YtDlpRawFormat {
     #[serde(default)]
-    format_id: Option<String>,
-    #[serde(default)]
-    ext: Option<String>,
-    #[serde(default)]
     height: Option<u64>,
     #[serde(default)]
     vcodec: Option<String>,
