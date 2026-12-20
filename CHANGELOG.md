@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Added
 - Rust workspace with `downloadman-protocol-ipc`, `downloadman-core`, `downloadman-nmh-bridge`, and Tauri v2 desktop shell.
 - Dynamic multi-segment HTTP/HTTPS download engine with work stealing, `If-Range` (`ETag`/`Last-Modified`) resume validation, and exponential backoff retries.
