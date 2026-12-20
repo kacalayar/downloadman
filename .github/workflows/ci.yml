@@ -85,13 +85,13 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync('extension/dist/chrome/manifest.json','utf8')); JSON.parse(require('fs').readFileSync('extension/dist/firefox/manifest.json','utf8'));"
 
       - name: Upload Chrome extension artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: downloadman-extension-chrome
           path: extension/dist/chrome
 
       - name: Upload Firefox extension artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: downloadman-extension-firefox
           path: extension/dist/firefox
@@ -139,7 +139,7 @@ jobs:
           args: --bundles nsis
 
       - name: Upload NSIS installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: downloadman-windows-nsis
           path: target/release/bundle/nsis/*.exe
