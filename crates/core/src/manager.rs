@@ -564,13 +564,16 @@ impl DownloadManager {
             .map(|e| Arc::clone(&e.state));
 
         let (downloaded, total, speed, segments, supports_range) = match live {
-            Some(state) => (
-                *state.downloaded_bytes.lock().expect("dl bytes poisoned"),
-                *state.total_size.lock().expect("total_size poisoned"),
-                state.current_speed_bps(),
-                state.segments.lock().expect("segments poisoned").clone(),
-                *state.supports_range.lock().expect("supports_range poisoned"),
-            ),
+            Some(state) => {
+                // Bind each field in its own statement so every MutexGuard drops immediately
+                // before `current_speed_bps()` re-acquires `downloaded_bytes`.
+                let dl = *state.downloaded_bytes.lock().expect("dl bytes poisoned");
+                let tot = *state.total_size.lock().expect("total_size poisoned");
+                let spd = state.current_speed_bps();
+                let segs = state.segments.lock().expect("segments poisoned").clone();
+                let rng = *state.supports_range.lock().expect("supports_range poisoned");
+                (dl, tot, spd, segs, rng)
+            }
             None => (
                 rec.downloaded_bytes,
                 rec.total_size,

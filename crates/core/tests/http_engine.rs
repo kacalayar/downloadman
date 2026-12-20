@@ -63,7 +63,6 @@ async fn start_mock_server(cfg: Arc<MockServerConfig>) -> (String, tokio::task::
                 let mut parts = req_line.split_whitespace();
                 let method = parts.next().unwrap_or("GET");
                 let path = parts.next().unwrap_or("/");
-                eprintln!("[mock] {method} {path} (n={n})");
 
                 let mut range_hdr: Option<String> = None;
                 let mut if_range_hdr: Option<String> = None;
