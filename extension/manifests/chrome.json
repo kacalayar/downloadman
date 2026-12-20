@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "DownloadMan Integration",
-  "version": "0.3.0",
+  "version": "0.3.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu2K2l2guniGIF/+5waOkNHv5CZfmJxBQ7ilMSEhQl/ngD2R+sG33d5qiAuR+0M2CFQiDG4B+gxmJFOSrNEKQKOeE7zCoyFNDNYfdqNv6iKoJY9FpAd8WNrmSvLJATNkONAkJdjSqm/QCpAer7kg1ARDOVN0pO4nBt7GkfnbjiBOSukWLDnMrD6XMnBlYiziq7+B8twGmgjmSsfSvdWxbK1EdORYPDWgJX/8c0HcwtV696hkm4IMgHPcAg/4uM80bHakRKpRbYxFdGCQwCbbcACShY9qsKLrl9GaRZGi0y8xWO6blmo0osv5Ca5IKgYUkdAXQE31Y3CyPEUorAmPcXQIDAQAB",
   "description": "Captures downloads and detects streaming videos in Chrome, Edge, and Brave, forwarding them to DownloadMan.",
   "permissions": [
     "downloads",

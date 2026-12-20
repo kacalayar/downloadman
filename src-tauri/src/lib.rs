@@ -2,6 +2,7 @@ mod clipboard;
 mod commands;
 mod events;
 mod ipc_server;
+mod native_host;
 mod state;
 mod tray;
 mod updater;
@@ -67,6 +68,12 @@ pub fn run() {
             ipc_server::start_ipc_server(app.handle().clone(), state.clone());
             clipboard::start_clipboard_monitor(app.handle().clone(), state);
 
+            // Auto-register Native Messaging Host manifests & HKCU registry keys on startup
+            // so Chrome/Edge/Brave & Firefox connect seamlessly even after portable moves/updates.
+            if let Err(err) = native_host::register_native_messaging_hosts(&data_dir) {
+                tracing::warn!("native messaging host auto-registration skipped: {err}");
+            }
+
             if start_minimized {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.hide();
@@ -122,6 +129,7 @@ pub fn run() {
             commands::cancel_power_action,
             commands::get_media_tools_status,
             commands::probe_media_formats_cmd,
+            commands::register_native_host,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadMan");

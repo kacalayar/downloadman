@@ -33,7 +33,7 @@
   FileWrite $R2 '  "path": "$R1",$\r$\n'
   FileWrite $R2 '  "type": "stdio",$\r$\n'
   FileWrite $R2 '  "allowed_origins": [$\r$\n'
-  FileWrite $R2 '    "chrome-extension://REPLACE_WITH_EXTENSION_ID/"$\r$\n'
+  FileWrite $R2 '    "chrome-extension://knleigknhccnfafjpjeginlhkijbcbgk/"$\r$\n'
   FileWrite $R2 '  ]$\r$\n'
   FileWrite $R2 '}$\r$\n'
   FileClose $R2

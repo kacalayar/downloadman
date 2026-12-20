@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,3 +99,24 @@ for (const target of ["chrome", "firefox"]) {
   assert.ok(manifest.permissions.includes("webRequest"), `${target} manifest missing webRequest`);
 }
 console.log("OK: Chrome & Firefox extension packages include floating video button & webRequest sniffer");
+
+// 8. Verify Chrome extension permanent ID matches Native Messaging allowed_origins everywhere:
+const chromeManifest = JSON.parse(read("extension/dist/chrome/manifest.json"));
+assert.ok(chromeManifest.key, "Chrome manifest MUST include fixed public 'key' for stable Extension ID");
+const spki = Buffer.from(chromeManifest.key, "base64");
+const digest = crypto.createHash("sha256").update(spki).digest().subarray(0, 16);
+let derivedId = "";
+for (const byte of digest) {
+  derivedId += String.fromCharCode(97 + ((byte >> 4) & 0x0f));
+  derivedId += String.fromCharCode(97 + (byte & 0x0f));
+}
+for (const hostFile of [
+  "packaging/nsis/hooks.nsh",
+  "packaging/hosts/com.downloadman.host.chrome.json.in",
+  "src-tauri/src/native_host.rs",
+]) {
+  const content = read(hostFile);
+  assert.ok(!content.includes("REPLACE_WITH_"), `${hostFile} still contains REPLACE_WITH_ placeholder!`);
+  assert.ok(content.includes(derivedId), `${hostFile} does not contain derived Chrome Extension ID '${derivedId}'`);
+}
+console.log(`OK: Derived Chrome Extension ID '${derivedId}' matches NSIS, template, and Rust auto-registration`);

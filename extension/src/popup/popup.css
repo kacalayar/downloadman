@@ -90,3 +90,14 @@ button:hover {
   min-height: 14px;
   font-size: 11px;
 }
+
+.status-detail {
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #fda4af;
+  word-break: break-word;
+}
+
+.status-detail:empty {
+  display: none;
+}

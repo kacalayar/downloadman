@@ -1,7 +1,7 @@
 {
   "name": "downloadman",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Modern Windows download manager inspired by IDM, powered by Rust and Tauri v2",
   "scripts": {

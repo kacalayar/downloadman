@@ -1,3 +1,4 @@
+use crate::native_host;
 use crate::state::{AppState, PendingCapture};
 use crate::updater::{self, UpdateInfo};
 use crate::windows_ui;
@@ -337,4 +338,14 @@ pub async fn get_media_tools_status() -> Result<MediaToolsStatus, String> {
 #[tauri::command]
 pub async fn probe_media_formats_cmd(url: String) -> Result<MediaInfo, String> {
     probe_media_formats(&url).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn register_native_host(app: AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| downloadman_core::system_downloads_dir().join(".downloadman"));
+    native_host::register_native_messaging_hosts(&data_dir)
 }

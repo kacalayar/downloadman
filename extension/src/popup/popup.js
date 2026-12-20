@@ -2,6 +2,7 @@ import { DEFAULT_PREFS } from "../rules.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 const badge = document.getElementById("status-badge");
+const detail = document.getElementById("status-detail");
 const toggle = document.getElementById("enabled-toggle");
 const excluded = document.getElementById("excluded-hosts");
 const saveBtn = document.getElementById("save-btn");
@@ -16,9 +17,11 @@ async function init() {
     if (resp && resp.type === "pong") {
       badge.textContent = `Connected v${resp.version}`;
       badge.className = "badge ok";
+      detail.textContent = "";
     } else {
       badge.textContent = "Disconnected";
       badge.className = "badge err";
+      detail.textContent = resp?.message || "Native host did not respond.";
     }
   });
 }

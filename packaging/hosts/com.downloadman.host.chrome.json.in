@@ -4,6 +4,6 @@
   "path": "__HOST_PATH__",
   "type": "stdio",
   "allowed_origins": [
-    "chrome-extension://REPLACE_WITH_PUBLISHED_OR_UNPACKED_EXTENSION_ID/"
+    "chrome-extension://knleigknhccnfafjpjeginlhkijbcbgk/"
   ]
 }

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
+### Fixed
+- Fixed browser extension showing **Disconnected** in Chrome/Edge/Brave by embedding a fixed public RSA-2048 `"key"` in `extension/manifests/chrome.json` (permanent ID: `knleigknhccnfafjpjeginlhkijbcbgk`) and updating `hooks.nsh` + host templates.
+- Added automatic `HKCU` Native Messaging Host registration on startup (`src-tauri/src/native_host.rs`) and a **Repair Link** button in Settings.
+- Displayed exact native messaging error details inside the extension popup when disconnected.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

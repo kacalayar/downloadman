@@ -104,6 +104,7 @@ export const api = {
   getMediaToolsStatus: () => invoke<MediaToolsStatus>("get_media_tools_status"),
   probeMediaFormats: (url: string) =>
     invoke<MediaInfo>("probe_media_formats_cmd", { url }),
+  registerNativeHost: () => invoke<string>("register_native_host"),
 
   onSnapshots: (cb: (items: DownloadSnapshot[]) => void): Promise<UnlistenFn> =>
     listen<DownloadSnapshot[]>("downloads:snapshot", (e) => cb(e.payload)),

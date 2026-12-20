@@ -28,6 +28,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   );
   const [saving, setSaving] = useState(false);
   const [tools, setTools] = useState<MediaToolsStatus | null>(null);
+  const [extMsg, setExtMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void api.getMediaToolsStatus().then(setTools).catch(() => {});
@@ -186,6 +187,30 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 Install: winget install yt-dlp.yt-dlp Gyan.FFmpeg
               </div>
             )}
+          </div>
+
+          <div className="space-y-1.5 rounded-md border border-border bg-surface px-3 py-2 text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-fg">Browser Extension Bridge</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const msg = await api.registerNativeHost();
+                    setExtMsg(msg);
+                  } catch (err) {
+                    setExtMsg(`Error: ${String(err)}`);
+                  }
+                }}
+                className="rounded border border-border bg-surface-elevated px-2 py-0.5 text-[10px] hover:bg-surface-muted"
+              >
+                Repair Link
+              </button>
+            </div>
+            <div className="font-mono text-[10px] text-fg-muted">
+              Chrome ID: knleigknhccnfafjpjeginlhkijbcbgk
+            </div>
+            {extMsg && <div className="text-[10px] text-accent">{extMsg}</div>}
           </div>
         </div>
 
