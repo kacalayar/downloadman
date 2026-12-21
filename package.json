@@ -4,6 +4,16 @@
   "version": "0.4.1",
   "type": "module",
   "description": "Modern Windows download manager inspired by IDM, powered by Rust and Tauri v2",
+  "author": "kacalayar (https://github.com/kacalayar)",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/kacalayar/downloadman",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kacalayar/downloadman.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kacalayar/downloadman/issues"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
