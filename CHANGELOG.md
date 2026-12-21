@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
+### Changed
+- Redesigned top toolbar to a clean IDM-inspired **icon-only layout** (color-coded 36×36 action buttons with tooltips & `aria-label`, grouped dividers, zero text wrapping) and fixed the search box width so it never collapses.
+- Removed hardcoded version label from sidebar subtitle (`Rust Engine`).
+
 ## [0.4.0] - 2026-12-21
 
 ### Fixed (Ponytail Audit Hardening)

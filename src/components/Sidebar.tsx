@@ -78,7 +78,7 @@ export function Sidebar({ filter, onSelect, items, categories, queues }: Sidebar
         </div>
         <div className="leading-tight">
           <div className="text-sm font-semibold">DownloadMan</div>
-          <div className="text-[10px] text-fg-muted">Rust Engine v0.3</div>
+          <div className="text-[10px] text-fg-muted">Rust Engine</div>
         </div>
       </div>
 
