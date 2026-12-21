@@ -635,17 +635,35 @@ impl DownloadManager {
     }
 
     fn spawn_background_loops(&self) {
-        // 1. Periodic UI snapshot emitter (~10 Hz).
+        // 1. Periodic UI snapshot emitter (~10 Hz when active or changed, idle otherwise).
         let emit_mgr = self.clone();
         let emit_cancel = self.shutdown.clone();
         tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_millis(100));
+            let mut ticker = tokio::time::interval(Duration::from_millis(120));
+            let mut last_signature: u64 = 0;
             loop {
                 tokio::select! {
                     _ = emit_cancel.cancelled() => break,
                     _ = ticker.tick() => {
                         if let Ok(items) = emit_mgr.list_snapshots() {
-                            if !items.is_empty() {
+                            use std::hash::{Hash, Hasher};
+                            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                            let has_active = items.iter().any(|i| {
+                                matches!(i.status, DownloadStatus::Downloading | DownloadStatus::Probing)
+                            });
+                            items.len().hash(&mut hasher);
+                            for i in &items {
+                                i.id.hash(&mut hasher);
+                                i.status.as_str().hash(&mut hasher);
+                                i.downloaded_bytes.hash(&mut hasher);
+                                i.total_size.hash(&mut hasher);
+                                i.speed_bps.hash(&mut hasher);
+                                i.error_message.hash(&mut hasher);
+                                i.filename.hash(&mut hasher);
+                            }
+                            let sig = hasher.finish();
+                            if has_active || sig != last_signature {
+                                last_signature = sig;
                                 let _ = emit_mgr.events.send(ManagerEvent::SnapshotBatch { items });
                             }
                         }

@@ -14,6 +14,40 @@ import {
 import { formatSpeed } from "../lib/format";
 import type { DownloadSnapshot } from "../lib/types";
 
+interface ToolbarBtnProps {
+  icon: typeof Plus;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+}
+
+// Module-level component so parent re-renders never unmount/remount toolbar buttons.
+function ToolbarBtn({
+  icon: Icon,
+  label,
+  onClick,
+  disabled = false,
+  primary = false,
+}: ToolbarBtnProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+        primary
+          ? "bg-accent text-white hover:bg-accent-hover"
+          : "text-fg hover:bg-surface-muted"
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
+
 interface ToolbarProps {
   selected: DownloadSnapshot | null;
   search: string;
@@ -48,50 +82,24 @@ export function Toolbar({
   onOpenSettings,
 }: ToolbarProps) {
   const canResume =
-    selected && (selected.status === "paused" || selected.status === "queued" || selected.status === "error");
+    selected &&
+    (selected.status === "paused" ||
+      selected.status === "queued" ||
+      selected.status === "error");
   const canPause = selected && selected.status === "downloading";
-
-  const Btn = ({
-    icon: Icon,
-    label,
-    onClick,
-    disabled = false,
-    primary = false,
-  }: {
-    icon: typeof Plus;
-    label: string;
-    onClick: () => void;
-    disabled?: boolean;
-    primary?: boolean;
-  }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={label}
-      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        primary
-          ? "bg-accent text-white hover:bg-accent-hover"
-          : "text-fg hover:bg-surface-muted"
-      }`}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  );
 
   return (
     <header className="flex items-center justify-between gap-2 border-b border-border bg-surface-elevated px-3 py-2 select-none">
       <div className="flex items-center gap-1">
-        <Btn icon={Plus} label="Add URL" onClick={onAddUrl} primary />
-        <Btn icon={ListPlus} label="Batch" onClick={onOpenBatch} />
+        <ToolbarBtn icon={Plus} label="Add URL" onClick={onAddUrl} primary />
+        <ToolbarBtn icon={ListPlus} label="Batch" onClick={onOpenBatch} />
         <div className="mx-1 h-4 w-px bg-border" />
-        <Btn icon={Play} label="Resume" onClick={onResume} disabled={!canResume} />
-        <Btn icon={Pause} label="Pause" onClick={onPause} disabled={!canPause} />
-        <Btn icon={Square} label="Stop All" onClick={onStopAll} />
-        <Btn icon={Trash2} label="Delete" onClick={onDelete} disabled={!selected} />
+        <ToolbarBtn icon={Play} label="Resume" onClick={onResume} disabled={!canResume} />
+        <ToolbarBtn icon={Pause} label="Pause" onClick={onPause} disabled={!canPause} />
+        <ToolbarBtn icon={Square} label="Stop All" onClick={onStopAll} />
+        <ToolbarBtn icon={Trash2} label="Delete" onClick={onDelete} disabled={!selected} />
         <div className="mx-1 h-4 w-px bg-border" />
-        <Btn icon={CalendarClock} label="Scheduler" onClick={onOpenScheduler} />
+        <ToolbarBtn icon={CalendarClock} label="Scheduler" onClick={onOpenScheduler} />
         <button
           type="button"
           onClick={onCycleSpeedLimit}
@@ -107,8 +115,8 @@ export function Toolbar({
             {globalSpeedLimitBps ? formatSpeed(globalSpeedLimitBps) : "Unlimited"}
           </span>
         </button>
-        <Btn icon={DownloadCloud} label="Updates" onClick={onCheckUpdates} />
-        <Btn icon={Settings} label="Settings" onClick={onOpenSettings} />
+        <ToolbarBtn icon={DownloadCloud} label="Updates" onClick={onCheckUpdates} />
+        <ToolbarBtn icon={Settings} label="Settings" onClick={onOpenSettings} />
       </div>
 
       <div className="relative w-48 lg:w-64">

@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-21
+
+### Fixed
+- **Fixed unclickable toolbar & sidebar buttons when download list is non-empty**: moved `ToolbarBtn` and `NavItem` to module scope (inline components were unmounting/remounting on every 10 Hz snapshot tick and swallowing clicks!) and made snapshot emitting skip idle ticks in `manager.rs`.
+- **Upgraded `yt-dlp` YouTube format detection & downloading**:
+  - Removed restrictive `[ext=mp4]` source filter so **4K/2160p, 1440p, 1080p60, VP9, AV1, and Opus** streams are all detected and merged cleanly into MP4 when `ffmpeg` is available.
+  - Added ffmpeg-aware progressive fallback selector when `ffmpeg` is not installed so videos never download without audio.
+  - Isolated temp directory output (`%(id)s.%(ext)s`) so `ffmpeg` never rejects `.part` filenames during muxing.
+  - Added concurrent `stderr` draining (prevents Windows 64 KiB pipe deadlock) and surfaces real `yt-dlp` error lines.
+  - Added `--retries 5 --fragment-retries 5 --extractor-retries 3 --concurrent-fragments 4`, `--referer`, and `--user-agent`.
+- Added `/live/` detection on YouTube in `extension/src/content.js`.
+- Added anti-regression checks in `scripts/verify-app.mjs` for inline components inside `Toolbar.tsx` and `Sidebar.tsx`.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed

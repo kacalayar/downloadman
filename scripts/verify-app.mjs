@@ -120,3 +120,17 @@ for (const hostFile of [
   assert.ok(content.includes(derivedId), `${hostFile} does not contain derived Chrome Extension ID '${derivedId}'`);
 }
 console.log(`OK: Derived Chrome Extension ID '${derivedId}' matches NSIS, template, and Rust auto-registration`);
+
+// 9. Prevent inline child React components inside high-frequency re-rendering UI files
+//    (inline components unmount/remount on every snapshot tick and swallow mouse clicks!).
+for (const uiFile of ["src/components/Toolbar.tsx", "src/components/Sidebar.tsx"]) {
+  const src = read(uiFile);
+  const fnStart = src.search(/export function /);
+  assert.ok(fnStart >= 0, `Could not find exported component in ${uiFile}`);
+  const body = src.slice(fnStart);
+  assert.ok(
+    !/const\s+(Btn|ToolbarBtn|NavItem)\s*=\s*\(/.test(body),
+    `${uiFile} defines an inline React component inside render body — this breaks button clicks during download ticks!`,
+  );
+}
+console.log("OK: Toolbar & Sidebar buttons are module-level (immune to snapshot re-render unmounts)");

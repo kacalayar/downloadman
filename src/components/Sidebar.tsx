@@ -12,6 +12,35 @@ import {
 } from "lucide-react";
 import type { CategoryRule, DownloadQueue, DownloadSnapshot, FilterKey } from "../lib/types";
 
+interface NavItemProps {
+  active: boolean;
+  icon: typeof Layers;
+  label: string;
+  count: number;
+  onClick: () => void;
+}
+
+// Module-level component so parent re-renders never unmount/remount sidebar items.
+function NavItem({ active, icon: Icon, label, count, onClick }: NavItemProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors ${
+        active
+          ? "bg-accent/15 font-medium text-accent"
+          : "text-fg hover:bg-surface-muted"
+      }`}
+    >
+      <span className="flex items-center gap-2 truncate">
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="ml-2 text-[11px] tabular-nums text-fg-muted">{count}</span>
+    </button>
+  );
+}
+
 interface SidebarProps {
   filter: FilterKey;
   onSelect: (filter: FilterKey) => void;
@@ -41,36 +70,6 @@ export function Sidebar({ filter, onSelect, items, categories, queues }: Sidebar
   const unfinishedCount = items.filter((i) => i.status !== "completed").length;
   const completedCount = items.filter((i) => i.status === "completed").length;
 
-  const NavItem = ({
-    active,
-    icon: Icon,
-    label,
-    count,
-    onClick,
-  }: {
-    active: boolean;
-    icon: typeof Layers;
-    label: string;
-    count: number;
-    onClick: () => void;
-  }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors ${
-        active
-          ? "bg-accent/15 font-medium text-accent"
-          : "text-fg hover:bg-surface-muted"
-      }`}
-    >
-      <span className="flex items-center gap-2 truncate">
-        <Icon className="h-4 w-4 shrink-0" />
-        <span className="truncate">{label}</span>
-      </span>
-      <span className="ml-2 text-[11px] tabular-nums text-fg-muted">{count}</span>
-    </button>
-  );
-
   return (
     <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-surface-elevated p-2.5 select-none">
       <div className="mb-3 flex items-center gap-2 px-2 pt-1">
@@ -79,7 +78,7 @@ export function Sidebar({ filter, onSelect, items, categories, queues }: Sidebar
         </div>
         <div className="leading-tight">
           <div className="text-sm font-semibold">DownloadMan</div>
-          <div className="text-[10px] text-fg-muted">Rust Engine v0.1</div>
+          <div className="text-[10px] text-fg-muted">Rust Engine v0.3</div>
         </div>
       </div>
 

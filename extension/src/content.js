@@ -14,7 +14,11 @@
     const host = location.hostname;
     if (!SUPPORTED_VIDEO_SITES.some((re) => re.test(host))) return false;
     if (/youtube\.com$/i.test(host)) {
-      return location.pathname.startsWith("/watch") || location.pathname.startsWith("/shorts/");
+      return (
+        location.pathname.startsWith("/watch") ||
+        location.pathname.startsWith("/shorts/") ||
+        location.pathname.startsWith("/live/")
+      );
     }
     return true;
   }
