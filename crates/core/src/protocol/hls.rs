@@ -4,19 +4,17 @@ use crate::filename::sanitize_filename;
 use crate::models::{
     CategoryRule, DownloadRequest, DownloadSegment, ProbeResult, SegmentState,
 };
-use crate::protocol::{ActiveTaskContext, DownloadOutcome, ProtocolHandler};
-use reqwest::header::{HeaderMap, HeaderValue, COOKIE, REFERER, USER_AGENT};
+use crate::protocol::{build_common_headers, ActiveTaskContext, DownloadOutcome, ProtocolHandler};
+use reqwest::header::HeaderMap;
 use reqwest::Client;
-use std::collections::BTreeMap;
-use std::io::Write;
-use std::path::Path;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use url::Url;
 
-const DEFAULT_USER_AGENT: &str = "DownloadMan/0.2 (Windows NT 10.0; Win64; x64)";
 const MAX_PLAYLIST_DEPTH: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +24,7 @@ pub enum PlaylistKind {
 }
 
 /// Parses an HLS `.m3u8` playlist (either master or media) and resolves relative URLs.
+/// Rejects encrypted streams (`#EXT-X-KEY:METHOD=...` other than `NONE`).
 pub fn parse_m3u8(base_url: &Url, text: &str) -> Result<PlaylistKind, CoreError> {
     let mut variants: Vec<(u64, Url)> = Vec::new();
     let mut segments: Vec<Url> = Vec::new();
@@ -37,8 +36,17 @@ pub fn parse_m3u8(base_url: &Url, text: &str) -> Result<PlaylistKind, CoreError>
         if line.is_empty() {
             continue;
         }
+        if let Some(key_attrs) = line.strip_prefix("#EXT-X-KEY:") {
+            let method = extract_attr(key_attrs, "METHOD").unwrap_or("NONE");
+            if !method.eq_ignore_ascii_case("NONE") {
+                return Err(CoreError::Internal(format!(
+                    "Encrypted HLS streams ({method}) are not supported"
+                )));
+            }
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("#EXT-X-STREAM-INF:") {
-            pending_bandwidth = parse_bandwidth_attr(rest);
+            pending_bandwidth = extract_attr(rest, "BANDWIDTH").and_then(|v| v.parse().ok()).or(Some(0));
             continue;
         }
         if line.starts_with("#EXTINF:") {
@@ -76,14 +84,15 @@ pub fn parse_m3u8(base_url: &Url, text: &str) -> Result<PlaylistKind, CoreError>
     }
 }
 
-fn parse_bandwidth_attr(attrs: &str) -> Option<u64> {
+fn extract_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
+    let prefix = format!("{key}=");
     for part in attrs.split(',') {
         let trimmed = part.trim();
-        if let Some(val) = trimmed.strip_prefix("BANDWIDTH=") {
-            return val.trim().parse::<u64>().ok();
+        if let Some(val) = trimmed.strip_prefix(&prefix) {
+            return Some(val.trim().trim_matches('"'));
         }
     }
-    Some(0)
+    None
 }
 
 #[derive(Clone)]
@@ -151,7 +160,7 @@ impl ProtocolHandler for HlsProtocolHandler {
         categories: &[CategoryRule],
     ) -> Result<ProbeResult, CoreError> {
         let parsed = Url::parse(&req.url).map_err(|e| CoreError::InvalidUrl(e.to_string()))?;
-        let headers = build_hls_headers(
+        let headers = build_common_headers(
             &req.headers,
             req.cookies.as_deref(),
             req.referrer.as_deref(),
@@ -202,7 +211,7 @@ impl ProtocolHandler for HlsProtocolHandler {
             .clone()
             .unwrap_or_else(|| ctx.record.url.clone());
         let parsed = Url::parse(&target_url).map_err(|e| CoreError::InvalidUrl(e.to_string()))?;
-        let headers = build_hls_headers(
+        let headers = build_common_headers(
             &ctx.record.headers,
             ctx.record.cookies.as_deref(),
             ctx.record.referrer.as_deref(),
@@ -212,26 +221,50 @@ impl ProtocolHandler for HlsProtocolHandler {
         let (_media_url, seg_urls) = self.fetch_media_segments(&parsed, &headers).await?;
         let seg_count = seg_urls.len();
 
-        let live_segs: Arc<Mutex<Vec<DownloadSegment>>> = Arc::new(Mutex::new(
-            (0..seg_count)
-                .map(|i| DownloadSegment {
+        // Stream segments directly to disk under `<part_path>.hls/` so RAM stays bounded
+        // and paused downloads keep already-fetched segments.
+        let seg_dir = PathBuf::from(format!("{}.hls", ctx.record.part_path));
+        std::fs::create_dir_all(&seg_dir)?;
+
+        let mut initial_bytes = 0u64;
+        let initial_segs: Vec<DownloadSegment> = (0..seg_count)
+            .map(|i| {
+                let seg_file = seg_dir.join(format!("{i:06}.ts"));
+                if let Ok(meta) = std::fs::metadata(&seg_file) {
+                    if meta.len() > 0 {
+                        initial_bytes += meta.len();
+                        return DownloadSegment {
+                            seg_index: i as u32,
+                            start_offset: i as u64,
+                            current_offset: i as u64 + 1,
+                            end_offset: Some(i as u64),
+                            state: SegmentState::Completed,
+                        };
+                    }
+                }
+                DownloadSegment {
                     seg_index: i as u32,
                     start_offset: i as u64,
                     current_offset: i as u64,
                     end_offset: Some(i as u64),
                     state: SegmentState::Pending,
-                })
-                .collect(),
-        ));
-        let downloaded_bytes = Arc::new(Mutex::new(0u64));
-        let seg_payloads: Arc<Mutex<Vec<Option<Vec<u8>>>>> =
-            Arc::new(Mutex::new(vec![None; seg_count]));
+                }
+            })
+            .collect();
+
+        let live_segs = Arc::new(Mutex::new(initial_segs));
+        let downloaded_bytes = Arc::new(Mutex::new(initial_bytes));
 
         let concurrency = ctx.record.max_connections.clamp(1, 8) as usize;
         let semaphore = Arc::new(Semaphore::new(concurrency));
         let mut join_set: JoinSet<Result<(), CoreError>> = JoinSet::new();
 
         for (idx, seg_url) in seg_urls.into_iter().enumerate() {
+            let seg_file = seg_dir.join(format!("{idx:06}.ts"));
+            if std::fs::metadata(&seg_file).map(|m| m.len() > 0).unwrap_or(false) {
+                continue;
+            }
+
             let permit = semaphore
                 .clone()
                 .acquire_owned()
@@ -244,7 +277,6 @@ impl ProtocolHandler for HlsProtocolHandler {
             let task_limiter = ctx.task_limiter.clone();
             let live_segs = Arc::clone(&live_segs);
             let downloaded_bytes = Arc::clone(&downloaded_bytes);
-            let seg_payloads = Arc::clone(&seg_payloads);
             let sink = Arc::clone(&ctx.live_state);
 
             join_set.spawn(async move {
@@ -312,7 +344,15 @@ impl ProtocolHandler for HlsProtocolHandler {
                 }
 
                 let added = bytes_vec.len() as u64;
-                seg_payloads.lock().expect("payloads poisoned")[idx] = Some(bytes_vec);
+                let dest = seg_file.clone();
+                tokio::task::spawn_blocking(move || -> Result<(), CoreError> {
+                    let tmp = dest.with_extension("ts.tmp");
+                    std::fs::write(&tmp, &bytes_vec)?;
+                    std::fs::rename(&tmp, &dest)?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| CoreError::Internal(format!("HLS segment write panicked: {e}")))??;
 
                 let total_dl = {
                     let mut dl = downloaded_bytes.lock().expect("hls bytes poisoned");
@@ -330,34 +370,53 @@ impl ProtocolHandler for HlsProtocolHandler {
             });
         }
 
+        // Always drain every sibling task before returning so none linger in background.
+        let mut first_err: Option<CoreError> = None;
         while let Some(res) = join_set.join_next().await {
             match res {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
-                    ctx.cancel.cancel();
-                    return Err(e);
+                    if first_err.is_none() {
+                        first_err = Some(e);
+                        ctx.cancel.cancel();
+                    }
                 }
                 Err(e) => {
-                    ctx.cancel.cancel();
-                    return Err(CoreError::Internal(format!("HLS task panicked: {e}")));
+                    if first_err.is_none() {
+                        first_err = Some(CoreError::Internal(format!("HLS task panicked: {e}")));
+                        ctx.cancel.cancel();
+                    }
                 }
             }
         }
 
-        // Write segments strictly in playlist order into the single .part output file.
+        if let Some(err) = first_err {
+            return Err(err);
+        }
+
+        // Stream-concatenate numbered temp segment files in order into the final .part file.
         let part_path = ctx.record.part_path.clone();
-        let payloads = std::mem::take(&mut *seg_payloads.lock().expect("payloads poisoned"));
+        let seg_dir_for_merge = seg_dir.clone();
         let total_bytes = tokio::task::spawn_blocking(move || -> Result<u64, CoreError> {
             if let Some(parent) = Path::new(&part_path).parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let mut file = std::fs::File::create(&part_path)?;
+            let mut out = std::fs::File::create(&part_path)?;
+            let mut buf = vec![0u8; 256 * 1024];
             let mut written = 0u64;
-            for chunk in payloads.into_iter().flatten() {
-                file.write_all(&chunk)?;
-                written += chunk.len() as u64;
+            for i in 0..seg_count {
+                let mut seg_file = std::fs::File::open(seg_dir_for_merge.join(format!("{i:06}.ts")))?;
+                loop {
+                    let n = seg_file.read(&mut buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    out.write_all(&buf[..n])?;
+                    written += n as u64;
+                }
             }
-            file.sync_data()?;
+            out.sync_data()?;
+            let _ = std::fs::remove_dir_all(&seg_dir_for_merge);
             Ok(written)
         })
         .await
@@ -369,40 +428,6 @@ impl ProtocolHandler for HlsProtocolHandler {
             segments: final_segments,
         })
     }
-}
-
-fn build_hls_headers(
-    extra: &BTreeMap<String, String>,
-    cookies: Option<&str>,
-    referrer: Option<&str>,
-    user_agent: Option<&str>,
-) -> HeaderMap {
-    let mut headers = HeaderMap::new();
-    let ua = user_agent
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(DEFAULT_USER_AGENT);
-    if let Ok(hv) = HeaderValue::from_str(ua) {
-        headers.insert(USER_AGENT, hv);
-    }
-    if let Some(r) = referrer.filter(|s| !s.trim().is_empty()) {
-        if let Ok(hv) = HeaderValue::from_str(r) {
-            headers.insert(REFERER, hv);
-        }
-    }
-    if let Some(c) = cookies.filter(|s| !s.trim().is_empty()) {
-        if let Ok(hv) = HeaderValue::from_str(c) {
-            headers.insert(COOKIE, hv);
-        }
-    }
-    for (k, v) in extra {
-        if let (Ok(name), Ok(val)) = (
-            reqwest::header::HeaderName::from_bytes(k.as_bytes()),
-            HeaderValue::from_str(v),
-        ) {
-            headers.insert(name, val);
-        }
-    }
-    headers
 }
 
 #[cfg(test)]
@@ -454,5 +479,18 @@ seg1.ts
             }
             _ => panic!("expected Media playlist"),
         }
+    }
+
+    #[test]
+    fn rejects_encrypted_hls_playlist() {
+        let base = Url::parse("https://cdn.example.com/video/enc.m3u8").unwrap();
+        let body = "\
+#EXTM3U
+#EXT-X-KEY:METHOD=AES-128,URI=\"https://cdn.example.com/key\"
+#EXTINF:6.0,
+seg0.ts
+";
+        let err = parse_m3u8(&base, body).expect_err("AES-128 must be rejected");
+        assert!(err.to_string().contains("Encrypted HLS"));
     }
 }

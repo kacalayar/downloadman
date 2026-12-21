@@ -129,6 +129,7 @@ pub fn run() {
             commands::cancel_power_action,
             commands::get_media_tools_status,
             commands::probe_media_formats_cmd,
+            commands::is_video_site,
             commands::register_native_host,
         ])
         .run(tauri::generate_context!())

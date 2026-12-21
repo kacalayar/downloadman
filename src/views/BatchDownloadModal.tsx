@@ -28,12 +28,19 @@ export function BatchDownloadModal({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const urls = preview.length > 0 ? preview : await api.expandBatchPattern(pattern);
-      await api.createBatchDownloads({
+      const res = await api.createBatchDownloads({
         urls,
         saveDir: saveDir.trim() || null,
         queueId,
         maxConnections: settings?.default_connections ?? 8,
       });
+      if (res.failed > 0) {
+        setError(
+          `Added ${res.added}, failed ${res.failed}${res.first_error ? `: ${res.first_error}` : ""}`,
+        );
+        setSubmitting(false);
+        return;
+      }
       onClose();
     } catch (err) {
       setError(String(err));

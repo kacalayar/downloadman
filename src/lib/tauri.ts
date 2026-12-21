@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppSettings,
+  BatchCreateResult,
   CategoryRule,
   ChecksumResult,
   DownloadQueue,
@@ -80,7 +81,7 @@ export const api = {
     saveDir?: string | null;
     queueId?: string | null;
     maxConnections?: number | null;
-  }) => invoke<number>("create_batch_downloads", payload),
+  }) => invoke<BatchCreateResult>("create_batch_downloads", payload),
 
   verifyChecksum: (id: string, algorithm: "sha256" | "md5", expected?: string | null) =>
     invoke<ChecksumResult>("verify_checksum", {
@@ -104,6 +105,7 @@ export const api = {
   getMediaToolsStatus: () => invoke<MediaToolsStatus>("get_media_tools_status"),
   probeMediaFormats: (url: string) =>
     invoke<MediaInfo>("probe_media_formats_cmd", { url }),
+  isVideoSite: (url: string) => invoke<boolean>("is_video_site", { url }),
   registerNativeHost: () => invoke<string>("register_native_host"),
 
   onSnapshots: (cb: (items: DownloadSnapshot[]) => void): Promise<UnlistenFn> =>

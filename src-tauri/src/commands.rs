@@ -239,6 +239,13 @@ pub fn expand_batch_pattern(pattern: String) -> Result<Vec<String>, String> {
     expand_url_pattern(&pattern).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct BatchCreateResult {
+    pub added: usize,
+    pub failed: usize,
+    pub first_error: Option<String>,
+}
+
 #[tauri::command]
 pub async fn create_batch_downloads(
     state: State<'_, AppState>,
@@ -246,8 +253,10 @@ pub async fn create_batch_downloads(
     save_dir: Option<String>,
     queue_id: Option<String>,
     max_connections: Option<u32>,
-) -> Result<usize, String> {
+) -> Result<BatchCreateResult, String> {
     let mut added = 0usize;
+    let mut failed = 0usize;
+    let mut first_error: Option<String> = None;
     for url in urls {
         let trimmed = url.trim().to_string();
         if trimmed.is_empty() {
@@ -267,11 +276,21 @@ pub async fn create_batch_downloads(
             max_connections,
             speed_limit_bps: None,
         };
-        if state.manager.add_download(req, false).await.is_ok() {
-            added += 1;
+        match state.manager.add_download(req, false).await {
+            Ok(_) => added += 1,
+            Err(err) => {
+                failed += 1;
+                if first_error.is_none() {
+                    first_error = Some(err.to_string());
+                }
+            }
         }
     }
-    Ok(added)
+    Ok(BatchCreateResult {
+        added,
+        failed,
+        first_error,
+    })
 }
 
 #[tauri::command]
@@ -338,6 +357,13 @@ pub async fn get_media_tools_status() -> Result<MediaToolsStatus, String> {
 #[tauri::command]
 pub async fn probe_media_formats_cmd(url: String) -> Result<MediaInfo, String> {
     probe_media_formats(&url).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn is_video_site(url: String) -> bool {
+    url::Url::parse(url.trim())
+        .map(|u| downloadman_core::is_ytdlp_site(&u))
+        .unwrap_or(false)
 }
 
 #[tauri::command]

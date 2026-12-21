@@ -94,7 +94,7 @@
   }
 
   function refreshVisibility() {
-    if (!document.body) return;
+    if (!document.body || document.hidden) return;
     const button = ensureButton();
 
     if (isSupportedWatchPage()) {
@@ -110,16 +110,28 @@
       return;
     }
 
-    // Check if background webRequest sniffer detected an HLS/MP4 stream in this tab.
-    api.runtime.sendMessage({ type: "get_detected_media" }, (resp) => {
-      if (resp && resp.url) {
-        activeVideoUrl = resp.url;
-        button.style.display = "block";
-      } else {
-        button.style.display = "none";
-      }
-    });
+    button.style.display = activeVideoUrl ? "block" : "none";
   }
+
+  // Receive push notifications from background webRequest sniffer instead of polling every tab.
+  api.runtime.onMessage.addListener((message) => {
+    if (message?.type === "media_detected" && message.url) {
+      activeVideoUrl = message.url;
+      refreshVisibility();
+    }
+  });
+
+  // Check once on initial load in case media arrived before content script mounted.
+  api.runtime.sendMessage({ type: "get_detected_media" }, (resp) => {
+    if (resp && resp.url) {
+      activeVideoUrl = resp.url;
+      refreshVisibility();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshVisibility();
+  });
 
   let lastHref = location.href;
   const observer = new MutationObserver(() => {
@@ -139,6 +151,5 @@
     });
   }
 
-  // Periodically check dynamically loaded players (SPAs like YouTube).
-  setInterval(refreshVisibility, 2500);
+  // SPA navigations (e.g. YouTube) are handled by the MutationObserver above.
 })();

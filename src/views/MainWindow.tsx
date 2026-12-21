@@ -1,3 +1,5 @@
+import { ask } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   DownloadCloud,
   ExternalLink,
@@ -215,7 +217,19 @@ export function MainWindow() {
           onResume={() => selected && void api.startDownload(selected.id)}
           onPause={() => selected && void api.pauseDownload(selected.id)}
           onStopAll={() => void api.pauseAll()}
-          onDelete={() => selected && void api.deleteDownload(selected.id, false)}
+          onDelete={() => {
+            if (!selected) return;
+            void (async () => {
+              if (selected.status !== "completed") {
+                const ok = await ask(
+                  `Remove "${selected.filename}" and discard partial progress?`,
+                  { title: "Confirm Delete", kind: "warning" },
+                );
+                if (!ok) return;
+              }
+              await api.deleteDownload(selected.id, false);
+            })();
+          }}
           onOpenScheduler={() => setShowScheduler(true)}
           onCycleSpeedLimit={() => void handleCycleSpeedLimit()}
           onCheckUpdates={() => void handleCheckUpdates()}
@@ -233,7 +247,7 @@ export function MainWindow() {
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              {updateInfo.installer_url && updateInfo.expected_sha256 && (
+              {updateInfo.installer_url && updateInfo.expected_sha256 ? (
                 <button
                   type="button"
                   disabled={installingUpdate}
@@ -241,6 +255,14 @@ export function MainWindow() {
                   className="rounded bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                 >
                   {installingUpdate ? "Installing..." : "Update Now"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void openUrl(updateInfo.release_url)}
+                  className="rounded border border-accent/40 px-2.5 py-1 text-[11px] font-medium text-accent hover:bg-accent/15"
+                >
+                  Open Release
                 </button>
               )}
               <button

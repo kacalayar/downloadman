@@ -5,24 +5,21 @@ use crate::filename::resolve_filename;
 use crate::models::{
     CategoryRule, DownloadRecord, DownloadRequest, DownloadSegment, ProbeResult, SegmentState,
 };
-use crate::protocol::{ActiveTaskContext, DownloadOutcome, ProtocolHandler};
+use crate::protocol::{build_common_headers, ActiveTaskContext, DownloadOutcome, ProtocolHandler};
 use futures_util::StreamExt;
 use reqwest::header::{
     HeaderMap, HeaderName, HeaderValue, ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_DISPOSITION,
-    CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, COOKIE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE,
-    REFERER, USER_AGENT,
+    CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE,
 };
 use reqwest::{Client, StatusCode};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::task::JoinSet;
 use tracing::{debug, warn};
 use url::Url;
 
-const DEFAULT_USER_AGENT: &str = "DownloadMan/0.1 (Windows NT 10.0; Win64; x64)";
 const WRITE_BATCH_BYTES: usize = 256 * 1024;
 const MAX_RETRY_ATTEMPTS: u32 = 5;
 
@@ -80,11 +77,10 @@ struct Coordinator {
     segments: Mutex<Vec<LiveSegment>>,
     next_index: Mutex<u32>,
     min_split_bytes: u64,
-    max_connections: u32,
 }
 
 impl Coordinator {
-    fn new(initial: Vec<DownloadSegment>, min_split_bytes: u64, max_connections: u32) -> Self {
+    fn new(initial: Vec<DownloadSegment>, min_split_bytes: u64) -> Self {
         let mut max_idx = 0u32;
         let live: Vec<LiveSegment> = initial
             .into_iter()
@@ -109,7 +105,6 @@ impl Coordinator {
             segments: Mutex::new(live),
             next_index: Mutex::new(max_idx),
             min_split_bytes: min_split_bytes.max(64 * 1024),
-            max_connections: max_connections.max(1),
         }
     }
 
@@ -178,7 +173,6 @@ impl Coordinator {
             state: SegmentState::Active,
         });
 
-        let _ = self.max_connections;
         Some((pos, new_start, Some(old_end)))
     }
 
@@ -405,11 +399,7 @@ impl ProtocolHandler for HttpProtocolHandler {
             )
         };
 
-        let coordinator = Arc::new(Coordinator::new(
-            initial_segments,
-            ctx.min_split_bytes,
-            ctx.record.max_connections,
-        ));
+        let coordinator = Arc::new(Coordinator::new(initial_segments, ctx.min_split_bytes));
 
         let (initial_snap, initial_bytes) = coordinator.snapshot();
         ctx.live_state.on_segments(initial_snap, initial_bytes);
@@ -670,12 +660,10 @@ async fn download_segment_with_retry(
             }
         }
 
-        // Reset retry counter once streaming begins cleanly.
-        attempt = 0;
-
         let mut stream = resp.bytes_stream();
         let mut batch_buf: Vec<u8> = Vec::with_capacity(WRITE_BATCH_BYTES);
         let mut batch_start: u64 = resume_from;
+        let mut received_any_bytes = false;
 
         loop {
             let next_item = tokio::select! {
@@ -723,6 +711,11 @@ async fn download_segment_with_retry(
 
             if chunk.is_empty() {
                 continue;
+            }
+            // Only reset retry backoff once real payload bytes arrive (prevents infinite 0-byte loops).
+            if !received_any_bytes {
+                received_any_bytes = true;
+                attempt = 0;
             }
 
             let (write_pos, take, reached_end) = coordinator.claim_bytes(pos, chunk.len());
@@ -835,39 +828,9 @@ fn build_request_headers(
     referrer: Option<&str>,
     user_agent: Option<&str>,
 ) -> HeaderMap {
-    let mut headers = HeaderMap::new();
+    let mut headers = build_common_headers(extra, cookies, referrer, user_agent);
     // Always request uncompressed bytes so Content-Length and Range offsets match 1:1.
     headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
-
-    let ua = user_agent
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(DEFAULT_USER_AGENT);
-    if let Ok(hv) = HeaderValue::from_str(ua) {
-        headers.insert(USER_AGENT, hv);
-    }
-
-    if let Some(ref_val) = referrer.filter(|s| !s.trim().is_empty()) {
-        if let Ok(hv) = HeaderValue::from_str(ref_val) {
-            headers.insert(REFERER, hv);
-        }
-    }
-
-    if let Some(cookie_val) = cookies.filter(|s| !s.trim().is_empty()) {
-        if let Ok(hv) = HeaderValue::from_str(cookie_val) {
-            headers.insert(COOKIE, hv);
-        }
-    }
-
-    for (k, v) in extra {
-        let lower = k.to_ascii_lowercase();
-        if matches!(lower.as_str(), "host" | "content-length" | "accept-encoding" | "range") {
-            continue;
-        }
-        if let (Ok(name), Ok(val)) = (HeaderName::from_str(k), HeaderValue::from_str(v)) {
-            headers.insert(name, val);
-        }
-    }
-
     headers
 }
 

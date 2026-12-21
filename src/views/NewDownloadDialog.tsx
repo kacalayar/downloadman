@@ -6,21 +6,6 @@ import { applyTheme, formatBytes } from "../lib/format";
 import { api } from "../lib/tauri";
 import type { DownloadQueue, MediaInfo, PendingCapture, ProbeResult } from "../lib/types";
 
-const VIDEO_SITE_PATTERN =
-  /(^|\.)(youtube\.com|youtu\.be|music\.youtube\.com|vimeo\.com|dailymotion\.com|twitch\.tv|tiktok\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|reddit\.com)$/i;
-
-function isVideoSiteUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw.trim());
-    return (
-      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-      VIDEO_SITE_PATTERN.test(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
-
 interface NewDownloadDialogProps {
   token: string | null;
 }
@@ -36,6 +21,7 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
   const [selectedFormatId, setSelectedFormatId] = useState<string>("");
+  const [isVideo, setIsVideo] = useState(false);
   const [probing, setProbing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +71,9 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
     setError(null);
     setMediaInfo(null);
     try {
-      if (isVideoSiteUrl(trimmed)) {
+      const videoSite = await api.isVideoSite(trimmed);
+      setIsVideo(videoSite);
+      if (videoSite) {
         const info = await api.probeMediaFormats(trimmed);
         setMediaInfo(info);
         if (info.formats[0]) {
@@ -133,7 +121,7 @@ export function NewDownloadDialog({ token }: NewDownloadDialogProps) {
     setError(null);
     try {
       const headers: Record<string, string> = { ...(capture?.headers ?? {}) };
-      if (selectedFormatId && isVideoSiteUrl(url)) {
+      if (selectedFormatId && isVideo) {
         headers["x-dm-ytdlp-format"] = selectedFormatId;
       }
 

@@ -120,6 +120,12 @@ export interface ChecksumResult {
   matched: boolean | null;
 }
 
+export interface BatchCreateResult {
+  added: number;
+  failed: number;
+  first_error: string | null;
+}
+
 export interface MediaToolsStatus {
   yt_dlp_path: string | null;
   ffmpeg_path: string | null;

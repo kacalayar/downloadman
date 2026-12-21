@@ -137,3 +137,36 @@ fn try_mark_sparse(file: &File) -> std::io::Result<()> {
 fn try_mark_sparse(_file: &File) -> std::io::Result<()> {
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn writes_concurrent_non_overlapping_ranges_accurately() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let part = tmp.path().join("concurrent.part");
+        let total = 4 * 64 * 1024u64;
+        let writer = SparsePartWriter::open(&part, Some(total), true).unwrap();
+
+        let mut handles = Vec::new();
+        for i in 0..4u64 {
+            let w = writer.clone();
+            handles.push(tokio::spawn(async move {
+                let data = vec![(i as u8) + 1; 64 * 1024];
+                w.write_at(i * 64 * 1024, data).await.unwrap();
+            }));
+        }
+        for h in handles {
+            h.await.unwrap();
+        }
+        writer.sync().await.unwrap();
+
+        let saved = std::fs::read(&part).unwrap();
+        assert_eq!(saved.len() as u64, total);
+        for i in 0..4usize {
+            let slice = &saved[i * 64 * 1024..(i + 1) * 64 * 1024];
+            assert!(slice.iter().all(|&b| b == (i as u8) + 1));
+        }
+    }
+}

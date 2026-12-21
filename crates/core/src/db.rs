@@ -412,6 +412,50 @@ impl Repository {
         })
     }
 
+    /// Transitions only non-completed downloads to `paused` so a late pause never
+    /// overwrites a `completed` download.
+    pub fn pause_download_if_active(&self, id: &str) -> Result<(), CoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE downloads SET status = 'paused'
+                 WHERE id = ?1 AND status IN ('queued', 'probing', 'downloading')",
+                params![id],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn list_all_segments(
+        &self,
+    ) -> Result<std::collections::HashMap<String, Vec<DownloadSegment>>, CoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT download_id, seg_index, start_offset, current_offset, end_offset, state
+                 FROM download_segments
+                 ORDER BY download_id ASC, seg_index ASC",
+            )?;
+            let mut map: std::collections::HashMap<String, Vec<DownloadSegment>> =
+                std::collections::HashMap::new();
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    DownloadSegment {
+                        seg_index: r.get::<_, i64>(1)? as u32,
+                        start_offset: r.get::<_, i64>(2)? as u64,
+                        current_offset: r.get::<_, i64>(3)? as u64,
+                        end_offset: r.get::<_, Option<i64>>(4)?.map(|v| v as u64),
+                        state: SegmentState::from_db(&r.get::<_, String>(5)?),
+                    },
+                ))
+            })?;
+            for row in rows {
+                let (dl_id, seg) = row?;
+                map.entry(dl_id).or_default().push(seg);
+            }
+            Ok(map)
+        })
+    }
+
     pub fn set_download_status(
         &self,
         id: &str,

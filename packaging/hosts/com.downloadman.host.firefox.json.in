@@ -1,9 +1,0 @@
-{
-  "name": "com.downloadman.host",
-  "description": "DownloadMan Native Messaging Host (Mozilla Firefox)",
-  "path": "__HOST_PATH__",
-  "type": "stdio",
-  "allowed_extensions": [
-    "downloadman@local.dev"
-  ]
-}

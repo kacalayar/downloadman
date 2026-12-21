@@ -2,6 +2,9 @@ use downloadman_core::DownloadManager;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const CAPTURE_TTL: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingCapture {
@@ -17,10 +20,15 @@ pub struct PendingCapture {
     pub source: String, // "browser" | "clipboard" | "manual"
 }
 
+struct StoredCapture {
+    capture: PendingCapture,
+    inserted_at: Instant,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub manager: DownloadManager,
-    pub pending_captures: Arc<Mutex<HashMap<String, PendingCapture>>>,
+    pending_captures: Arc<Mutex<HashMap<String, StoredCapture>>>,
 }
 
 impl AppState {
@@ -32,10 +40,20 @@ impl AppState {
     }
 
     pub fn insert_capture(&self, capture: PendingCapture) {
-        self.pending_captures
+        let mut map = self
+            .pending_captures
             .lock()
-            .expect("pending_captures poisoned")
-            .insert(capture.token.clone(), capture);
+            .expect("pending_captures poisoned");
+        let now = Instant::now();
+        // Evict abandoned captures (e.g. popup closed via OS X button) so cookies never leak in RAM.
+        map.retain(|_, v| now.duration_since(v.inserted_at) < CAPTURE_TTL);
+        map.insert(
+            capture.token.clone(),
+            StoredCapture {
+                capture,
+                inserted_at: now,
+            },
+        );
     }
 
     pub fn take_capture(&self, token: &str) -> Option<PendingCapture> {
@@ -43,6 +61,7 @@ impl AppState {
             .lock()
             .expect("pending_captures poisoned")
             .remove(token)
+            .map(|s| s.capture)
     }
 
     pub fn get_capture(&self, token: &str) -> Option<PendingCapture> {
@@ -50,6 +69,6 @@ impl AppState {
             .lock()
             .expect("pending_captures poisoned")
             .get(token)
-            .cloned()
+            .map(|s| s.capture.clone())
     }
 }

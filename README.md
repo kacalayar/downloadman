@@ -7,7 +7,7 @@
 
 A fast, modern, open-source **Windows download manager inspired by IDM (Internet Download Manager)**, built with a **Rust** async download engine and **Tauri v2 + React/TypeScript**.
 
-> **Status:** Active development (`v0.3.0`). Please report issues via [GitHub Issues](https://github.com/kacalayar/downloadman/issues).
+> **Status:** Active development (`v0.4.0`). Please report issues via [GitHub Issues](https://github.com/kacalayar/downloadman/issues).
 
 ---
 

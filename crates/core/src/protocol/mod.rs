@@ -5,9 +5,53 @@ pub mod ytdlp;
 use crate::error::CoreError;
 use crate::limiter::SpeedLimiter;
 use crate::models::{CategoryRule, DownloadRecord, DownloadRequest, DownloadSegment, ProbeResult};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, COOKIE, REFERER, USER_AGENT};
+use std::collections::BTreeMap;
+use std::str::FromStr;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use url::Url;
+
+const DEFAULT_USER_AGENT: &str = "DownloadMan/0.4 (Windows NT 10.0; Win64; x64)";
+
+/// Builds shared HTTP request headers (`User-Agent`, `Referer`, `Cookie`, and safe extras).
+pub(crate) fn build_common_headers(
+    extra: &BTreeMap<String, String>,
+    cookies: Option<&str>,
+    referrer: Option<&str>,
+    user_agent: Option<&str>,
+) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    let ua = user_agent
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_USER_AGENT);
+    if let Ok(hv) = HeaderValue::from_str(ua) {
+        headers.insert(USER_AGENT, hv);
+    }
+    if let Some(ref_val) = referrer.filter(|s| !s.trim().is_empty()) {
+        if let Ok(hv) = HeaderValue::from_str(ref_val) {
+            headers.insert(REFERER, hv);
+        }
+    }
+    if let Some(cookie_val) = cookies.filter(|s| !s.trim().is_empty()) {
+        if let Ok(hv) = HeaderValue::from_str(cookie_val) {
+            headers.insert(COOKIE, hv);
+        }
+    }
+    for (k, v) in extra {
+        let lower = k.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "host" | "content-length" | "accept-encoding" | "range" | "x-dm-ytdlp-format"
+        ) {
+            continue;
+        }
+        if let (Ok(name), Ok(val)) = (HeaderName::from_str(k), HeaderValue::from_str(v)) {
+            headers.insert(name, val);
+        }
+    }
+    headers
+}
 
 /// Shared callback state passed to a running protocol task.
 pub struct ActiveTaskContext {
@@ -23,7 +67,14 @@ pub struct ActiveTaskContext {
 
 /// Receives real-time updates from a protocol engine without coupling it to SQLite or Tauri.
 pub trait LiveProgressSink: Send + Sync {
-    fn on_metadata(&self, total_size: Option<u64>, supports_range: bool, etag: Option<String>, last_modified: Option<String>, final_url: Option<String>);
+    fn on_metadata(
+        &self,
+        total_size: Option<u64>,
+        supports_range: bool,
+        etag: Option<String>,
+        last_modified: Option<String>,
+        final_url: Option<String>,
+    );
     fn on_segments(&self, segments: Vec<DownloadSegment>, downloaded_bytes: u64);
     fn on_reset(&self);
 }

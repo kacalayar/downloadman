@@ -65,4 +65,5 @@
   DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.downloadman.host"
   DeleteRegKey HKCU "Software\Mozilla\NativeMessagingHosts\com.downloadman.host"
   RMDir /r "$INSTDIR\hosts"
+  RMDir /r "$APPDATA\com.downloadman.app\hosts"
 !macroend

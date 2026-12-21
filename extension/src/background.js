@@ -153,6 +153,11 @@ if (api.webRequest && api.webRequest.onHeadersReceived) {
           contentType: ctHeader?.value || null,
           ts: Date.now(),
         });
+        if (api.tabs && api.tabs.sendMessage) {
+          void api.tabs
+            .sendMessage(details.tabId, { type: "media_detected", url: details.url })
+            .catch(() => {});
+        }
       }
     },
     { urls: ["<all_urls>"] },

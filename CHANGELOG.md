@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+### Fixed (Ponytail Audit Hardening)
+- **HLS engine**: rejects encrypted `#EXT-X-KEY` playlists (`METHOD != NONE`) instead of saving unreadable files; streams segments directly to `<part>.hls/` temp files (bounded RAM + resume support); drains all sibling tasks on error.
+- **HTTP engine**: resets retry counter only after real payload bytes arrive (prevents infinite 0-byte retry loop); removes dead `Coordinator.max_connections`; shares `build_common_headers()` across HTTP and HLS.
+- **Manager & SQLite**: `delete_download` waits for active worker exit and cleans `.hls`/`.ytdlp` temp folders; `pause_download` never overwrites `completed` rows; `list_snapshots` fetches segments in a single batch query (eliminates N+1).
+- **Security & hygiene**: updater validates `*-setup.exe` filename; `pending_captures` evicts abandoned entries (>10 min TTL) so cookies never leak; NSIS uninstall cleans `%APPDATA%\com.downloadman.app\hosts\`; removed unused `packaging/hosts/*.json.in` templates; propagated `rust-version.workspace = true`.
+- **UI & Extension**: delete confirmation dialog for unfinished downloads; **Open Release** fallback link when `SHA256SUMS.txt` is unavailable; batch download reports per-URL failures; `is_video_site` single source of truth from Rust; extension pushes sniffed media via `tabs.sendMessage` instead of polling every tab every 2.5s.
+- **Tests**: added unit tests for encrypted HLS rejection, concurrent `SparsePartWriter::write_at` offset integrity, and updater installer extension validation.
+
 ## [0.3.2] - 2026-12-21
 
 ### Fixed

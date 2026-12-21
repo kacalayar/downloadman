@@ -453,7 +453,7 @@ impl DownloadManager {
         if let Some(cancel) = entry {
             cancel.cancel();
         } else {
-            self.repo.set_download_status(id, DownloadStatus::Paused, None)?;
+            self.repo.pause_download_if_active(id)?;
         }
         Ok(())
     }
@@ -474,6 +474,19 @@ impl DownloadManager {
 
     pub async fn delete_download(&self, id: &str, delete_file: bool) -> Result<(), CoreError> {
         let _ = self.pause_download(id);
+        // Wait briefly for the cancelled worker to release its file handle before deleting files.
+        for _ in 0..30 {
+            let still_active = self
+                .active
+                .lock()
+                .expect("active mutex poisoned")
+                .contains_key(id);
+            if !still_active {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
         let rec = self.repo.get_download(id)?;
         self.repo.delete_download(id)?;
 
@@ -481,6 +494,13 @@ impl DownloadManager {
             let part = Path::new(&rec.part_path);
             if part.exists() {
                 let _ = tokio::fs::remove_file(part).await;
+            }
+            // Remove any HLS/yt-dlp temp directories left alongside the .part file.
+            for suffix in [".hls", ".ytdlp"] {
+                let dir = PathBuf::from(format!("{}{suffix}", rec.part_path));
+                if dir.is_dir() {
+                    let _ = tokio::fs::remove_dir_all(dir).await;
+                }
             }
             if delete_file {
                 let completed = Path::new(&rec.save_dir).join(&rec.filename);
@@ -564,15 +584,35 @@ impl DownloadManager {
             .repo
             .get_download(id)?
             .ok_or_else(|| CoreError::NotFound(id.to_string()))?;
-        Ok(self.build_snapshot(&rec))
+        let segs = if rec.status == DownloadStatus::Completed {
+            Vec::new()
+        } else {
+            self.repo.list_segments(&rec.id).unwrap_or_default()
+        };
+        Ok(self.build_snapshot(&rec, segs))
     }
 
     pub fn list_snapshots(&self) -> Result<Vec<DownloadSnapshot>, CoreError> {
         let recs = self.repo.list_downloads()?;
-        Ok(recs.iter().map(|r| self.build_snapshot(r)).collect())
+        let mut all_segments = self.repo.list_all_segments().unwrap_or_default();
+        Ok(recs
+            .iter()
+            .map(|r| {
+                let segs = if r.status == DownloadStatus::Completed {
+                    Vec::new()
+                } else {
+                    all_segments.remove(&r.id).unwrap_or_default()
+                };
+                self.build_snapshot(r, segs)
+            })
+            .collect())
     }
 
-    fn build_snapshot(&self, rec: &DownloadRecord) -> DownloadSnapshot {
+    fn build_snapshot(
+        &self,
+        rec: &DownloadRecord,
+        fallback_segments: Vec<DownloadSegment>,
+    ) -> DownloadSnapshot {
         let live = self
             .active
             .lock()
@@ -595,7 +635,7 @@ impl DownloadManager {
                 rec.downloaded_bytes,
                 rec.total_size,
                 0,
-                self.repo.list_segments(&rec.id).unwrap_or_default(),
+                fallback_segments,
                 rec.supports_range,
             ),
         };

@@ -112,7 +112,6 @@ for (const byte of digest) {
 }
 for (const hostFile of [
   "packaging/nsis/hooks.nsh",
-  "packaging/hosts/com.downloadman.host.chrome.json.in",
   "src-tauri/src/native_host.rs",
 ]) {
   const content = read(hostFile);

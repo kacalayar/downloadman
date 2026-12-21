@@ -156,6 +156,11 @@ pub async fn download_and_launch_installer(
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| "Invalid installer filename".to_string())?;
+    if !is_valid_installer_name(safe_name) {
+        return Err(
+            "Refusing to launch update: expected a Windows *-setup.exe installer.".to_string(),
+        );
+    }
 
     let temp_dir = std::env::temp_dir().join("DownloadMan-Updates");
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
@@ -204,9 +209,22 @@ pub async fn download_and_launch_installer(
     Ok(())
 }
 
+pub fn is_valid_installer_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with("-setup.exe") && !lower.contains(['/', '\\'])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_installer_filename_extension() {
+        assert!(is_valid_installer_name("DownloadMan_0.4.0_x64-setup.exe"));
+        assert!(!is_valid_installer_name("evil.bat"));
+        assert!(!is_valid_installer_name("payload.exe"));
+        assert!(!is_valid_installer_name("../DownloadMan_0.4.0_x64-setup.exe"));
+    }
 
     #[test]
     fn compares_semver_correctly() {
